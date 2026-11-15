@@ -41,8 +41,8 @@ EXACT = [
     ("Race Car Cufflinks", 3.00),
     ("Four Aces Cufflinks", 3.00),
     ("Airplane Cufflinks", 3.00),
-    # Personalized cufflinks $15.00
-    ("Personalized Cufflinks", 15.00),
+    # Personalized cufflinks — M23 invoice
+    ("Personalized Cufflinks", 13.78),
 ]
 
 
@@ -64,18 +64,18 @@ def test_signet_preorder_does_not_hit_generic_signet_family():
     # Senza il layer esatto questi rischiavano la famiglia signet: verifichiamo che NON accada.
     cost, source = RESOLVER.resolve_with_source(None, "Tutto Passa Signet Ring (PRE-ORDER)")
     assert cost == 3.00 and source == "exact-title"
-    # e il vero signet personalizzato NON è toccato: resta famiglia $12
+    # e il vero signet personalizzato NON è toccato: resta famiglia (M23 base $11.20)
     cost2, source2 = RESOLVER.resolve_with_source(None, "Personalized Gold Plated Signet Ring")
-    assert cost2 == 12.0 and source2 == "family"
+    assert cost2 == 11.20 and source2 == "family"
 
 
 def test_non_listed_title_still_uses_keyword_rules():
     # Prodotti NON in exact_titles continuano a risolvere via title_rules (famiglia) o default.
-    assert RESOLVER.resolve_with_source(None, "Personalized Coat of Arms Necklace") == (8.0, "family")
-    # questo titolo slugifica su un handle elencato (custom_products) -> layer title-slug, $48
-    assert RESOLVER.resolve_with_source(None, "Personalized Sterling Silver Signet Ring") == (48.0, "title-slug")
-    assert RESOLVER.resolve_with_source(None, "Square Signet Ring") == (17.21, "family")
-    # handle esatto ancora valido
-    assert RESOLVER.resolve_with_source("personalized-wooden-ring-box", None) == (3.0, "handle")
+    assert RESOLVER.resolve_with_source(None, "Personalized Coat of Arms Necklace") == (7.75, "family")
+    # questo titolo slugifica su un handle elencato (custom_products) -> layer title-slug, $47.90
+    assert RESOLVER.resolve_with_source(None, "Personalized Sterling Silver Signet Ring") == (47.90, "title-slug")
+    assert RESOLVER.resolve_with_source(None, "Square Signet Ring") == (7.75, "family")
+    # handle esatto ancora valido (wooden box M23 base $2.76)
+    assert RESOLVER.resolve_with_source("personalized-wooden-ring-box", None) == (2.76, "handle")
     # sconosciuto -> default $3
     assert RESOLVER.resolve_with_source(None, "Totally Unknown Widget") == (3.0, "default")

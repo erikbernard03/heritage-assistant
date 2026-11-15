@@ -10,21 +10,22 @@ NEW = "2026-11-01"
 
 # (handle, title, old, new)
 CASES = [
-    ("personalized-gold-plated-signet-ring", "Personalized Gold Plated Signet Ring", 12.0, 11.46),
-    ("personalized-white-gold-plated-signet-ring", "Personalized White Gold Plated Signet Ring", 12.0, 11.46),
-    ("personalized-silver-plated-signet-ring", "Personalized Silver Plated Signet Ring", 12.0, 11.46),
-    ("personalized-sterling-silver-signet-ring", "Personalized Sterling Silver Signet Ring", 48.0, 49.03),
-    ("personalized-gold-plated-square-signet-ring", "Personalized Gold Plated Square Signet Ring", 17.21, 8.62),
-    ("personalized-white-gold-plated-square-signet-ring", "Personalized White Gold Plated Square Signet Ring", 17.21, 8.62),
-    ("personalized-wooden-ring-box", "Personalized Wooden Ring Box", 3.0, 2.82),
+    # OLD = valore BASE M23 (pre-2026-11-01); NEW = overlay M26–M29 (dal 2026-11-01)
+    ("personalized-gold-plated-signet-ring", "Personalized Gold Plated Signet Ring", 11.20, 11.46),
+    ("personalized-white-gold-plated-signet-ring", "Personalized White Gold Plated Signet Ring", 11.20, 11.46),
+    ("personalized-silver-plated-signet-ring", "Personalized Silver Plated Signet Ring", 11.20, 11.46),
+    ("personalized-sterling-silver-signet-ring", "Personalized Sterling Silver Signet Ring", 47.90, 49.03),
+    ("personalized-gold-plated-square-signet-ring", "Personalized Gold Plated Square Signet Ring", 7.75, 8.62),
+    ("personalized-white-gold-plated-square-signet-ring", "Personalized White Gold Plated Square Signet Ring", 7.75, 8.62),
+    ("personalized-wooden-ring-box", "Personalized Wooden Ring Box", 2.76, 2.82),
     (None, "Matte Dark Brown Jewelry Organizer", 3.0, 2.82),
-    ("personalized-coat-of-arms-bracelet", "Personalized Coat of Arms Bracelet", 8.0, 8.27),
-    ("personalized-coat-of-arms-necklace", "Personalized Coat of Arms Necklace", 8.0, 8.27),
-    (None, "Personalized Cufflinks", 15.0, 14.11),
+    ("personalized-coat-of-arms-bracelet", "Personalized Coat of Arms Bracelet", 7.75, 8.27),
+    ("personalized-coat-of-arms-necklace", "Personalized Coat of Arms Necklace", 7.75, 8.27),
+    (None, "Personalized Cufflinks", 13.78, 14.11),
     ("carnelian-signet-ring", "Carnelian Signet Ring", 3.0, 2.95),
     ("cross-texture-ring", "Cross Texture Ring", 3.0, 3.53),
     ("cable-bracelet", "Cable Bracelet", 3.0, 2.58),
-    ("ring-size-adjuster-kit", "Ring Size Adjuster Kit", 1.0, 1.72),
+    ("ring-size-adjuster-kit", "Ring Size Adjuster Kit", 1.72, 1.72),
 ]
 
 
@@ -37,8 +38,8 @@ def test_old_value_on_2026_10_31_new_value_on_2026_11_01():
 def test_no_date_resolves_to_base_current_values():
     # senza data = valori BASE (= pre-2026-11-01), identici a oggi
     assert R.cogs_for_handle("personalized-gold-plated-signet-ring",
-                             "Personalized Gold Plated Signet Ring") == 12.0
-    assert R.cogs_for_handle(None, "Square Signet Ring") == 17.21
+                             "Personalized Gold Plated Signet Ring") == 11.20
+    assert R.cogs_for_handle(None, "Square Signet Ring") == 7.75
 
 
 def test_black_onyx_wins_over_generic_signet_families():
@@ -82,7 +83,7 @@ def test_variant_diamonds_rule_wins_over_product_title_signet():
     old, _ = R.resolve_with_source(
         "personalized-gold-plated-signet-ring", "Personalized Gold Plated Signet Ring",
         order_date=OLD, variant_title="4.5 / Engraved + Diamonds")
-    assert old == 12.0
+    assert old == 11.20
 
 
 def test_new_handles_from_point_3():

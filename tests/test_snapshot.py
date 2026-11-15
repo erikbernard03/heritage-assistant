@@ -37,7 +37,7 @@ def _gathered(m, **kw):
 
 
 def _two_gold_signet_day():
-    # 2 ordini, 1 gold round signet ciascuno (COGS 12); rev 100 + 50 = 150
+    # 2 ordini, 1 gold round signet ciascuno (COGS M23 base 11.20); rev 100 + 50 = 150
     orders = [_order(1, 100, "Personalized Gold Plated Signet Ring"),
               _order(2, 50, "Personalized Gold Plated Signet Ring")]
     return compute_daily_metrics("2026-08-19", orders, {}, resolver=RESOLVER)
@@ -45,10 +45,10 @@ def _two_gold_signet_day():
 
 def test_own_day_breakeven_from_that_days_numbers():
     m = _two_gold_signet_day()
-    # AOV 75, COGS/order 12 -> be_cpa = 75 - 12 - 0.075*75 - 7 = 50.375 ; roas = 75/50.375
+    # AOV 75, COGS/order 11.20 -> be_cpa = 75 - 11.20 - 0.075*75 - 7 = 51.175 ; roas = 75/51.175
     be = _own_day_breakeven(m)
-    assert round(be["cpa"], 3) == 50.375
-    assert round(be["roas"], 6) == round(75 / 50.375, 6)
+    assert round(be["cpa"], 3) == 51.175
+    assert round(be["roas"], 6) == round(75 / 51.175, 6)
 
 
 def test_own_day_breakeven_zero_orders_is_none():
@@ -68,15 +68,15 @@ def test_snapshot_math_and_layout():
     assert "*PER STORE*" in text
     assert "🏪 *heritagering.com*" in text
     assert "💰 Revenue *$150.00* · 🛒 Orders *2* · 🧾 AOV $75.00" in text
-    assert "🏷️ COGS $24.00 ($12.00/order) · 📦 Shipping $14.00 · 💳 Fees $11.25 (7.5%)" in text
+    assert "🏷️ COGS $22.40 ($11.20/order) · 📦 Shipping $14.00 · 💳 Fees $11.25 (7.5%)" in text
     # net operating/profit NON compaiono nella sezione store — solo sulla riga TOTAL
     assert "💵 Net operating" not in text
-    # break-even dello store (own AOV/COGS): 75/50.375 = 1.49x ; CPA $50.38
-    assert "⚖️ Break-even ROAS 1.49x · CPA $50.38 _(own AOV/COGS)_" in text
-    # riga TOTAL: net operating 100.75, net = 100.75 − 203.90(fixed) = −103.15
+    # break-even dello store (own AOV/COGS): 75/51.175 = 1.47x ; CPA $51.17
+    assert "⚖️ Break-even ROAS 1.47x · CPA $51.17 _(own AOV/COGS)_" in text
+    # riga TOTAL: net operating 102.35, net = 102.35 − 203.90(fixed) = −101.55
     assert "Σ *TOTAL*" in text
-    assert "Net operating *$100.75*" in text
-    assert "Net _(− fixed $203.90)_ *$-103.15*" in text
+    assert "Net operating *$102.35*" in text
+    assert "Net _(− fixed $203.90)_ *$-101.55*" in text
     assert "today's ad attribution is provisional" in text
 
 
@@ -102,7 +102,7 @@ def test_snapshot_platform_lines_and_provisional_flag():
     # riga compatta piattaforma nella sezione AD PLATFORMS
     assert "📣 Meta — spend $40.00 · rev $120.00 · ROAS 3.00x · 2 purch" in text
     # Meta ROAS vs break-even dello store nella sezione .com
-    assert "📣 Meta ROAS 3.00x (break-even 1.49x)" in text
+    assert "📣 Meta ROAS 3.00x (break-even 1.47x)" in text
     assert "✉️ Klaviyo campaign revenue (.com): $15.00" in text
 
 

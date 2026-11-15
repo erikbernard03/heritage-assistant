@@ -17,18 +17,19 @@ include_fixed_costs_in_net_profit: true   # se true, alloca total/30 al giorno
 # senza elencare ogni handle. Valutate DOPO il match per handle/titolo esatto e PRIMA
 # del default ($3). I free/B2G1F prendono comunque il COGS pieno (per quantità).
 title_rules:
+  # Valori BASE verificati sulla fattura HyperSKU M23 (pre-2026-11-01).
   - keywords: [personalized, coat, arms, necklace]  # Personalized Coat of Arms Necklace
-    cogs: 8
+    cogs: 7.75
   - keywords: [personalized, coat, arms, bracelet]  # Personalized Coat of Arms Bracelet
-    cogs: 8
+    cogs: 7.75
   - keywords: [personalized, sterling, signet]      # Sterling Silver Signet (tutte le varianti)
-    cogs: 48
+    cogs: 47.90
   - keywords: [square, signet]                      # Square gold/white-gold signets (PRIMA del generico)
-    cogs: 17.21
+    cogs: 7.75
   - keywords: [personalized, signet]                # Round gold/white-gold signets (ogni variante)
-    cogs: 12
+    cogs: 11.20
   - keywords: [ring, size, adjuster]                # Ring Size Adjuster Kit
-    cogs: 1
+    cogs: 1.72
 
 # ---- Match per TITOLO ESATTO (case-insensitive, titolo Shopify completo) ----
 # Ha PRIORITÀ sulle title_rules per FAMIGLIA: un titolo elencato qui NON deve mai
@@ -69,13 +70,13 @@ exact_titles:
   "Race Car Cufflinks": 3.00
   "Four Aces Cufflinks": 3.00
   "Airplane Cufflinks": 3.00
-  # Personalized cufflinks — $15.00
-  "Personalized Cufflinks": 15.00
+  # Personalized cufflinks — M23 invoice
+  "Personalized Cufflinks": 13.78
 
 # ---- Override per HANDLE esatto (priorità massima sulle regole) ----
 custom_products:
-  personalized-sterling-silver-signet-ring: 48
-  personalized-wooden-ring-box: 3
+  personalized-sterling-silver-signet-ring: 47.90
+  personalized-wooden-ring-box: 2.76
 # ---- Regola per collection: tutto ciò che sta in queste collection = $3 ----
 collection_cogs:
   classic-rings: 3
