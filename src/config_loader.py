@@ -247,6 +247,8 @@ class CogsResolver:
                     "overflow_base": float(entry.get("piece_surcharge_overflow_base", 0.0)),
                     "overflow_step": float(entry.get("piece_surcharge_overflow_step", 0.0)),
                     "exclude": excl,
+                    "free_gift": {str(t).strip().lower()
+                                  for t in (entry.get("free_gift_titles") or []) if str(t).strip()},
                 }}))
         periods.sort(key=lambda t: t[0])
         return periods
@@ -302,15 +304,34 @@ class CogsResolver:
                 return True
         return False
 
+    @staticmethod
+    def _line_is_free(li: dict) -> bool:
+        """True se il totale riga dopo sconti è $0 (price×qty − total_discount − allocazioni)."""
+        def num(v):
+            try:
+                return float(v or 0)
+            except (TypeError, ValueError):
+                return 0.0
+        gross = num(li.get("price")) * num(li.get("quantity"))
+        disc = num(li.get("total_discount"))
+        alloc = sum(num(a.get("amount")) for a in (li.get("discount_allocations") or [])
+                    if isinstance(a, dict))
+        return gross - max(disc, alloc) <= 0.005
+
     def order_pieces(self, order: dict, order_date=None) -> int:
         """Pezzi FISICI spediti = Σ quantità dei line item NON esclusi (tip/gift card/
-        protezione spedizione/digitale...). Box, organizer e size-adjuster CONTANO."""
+        protezione spedizione/digitale...). Box, organizer e size-adjuster CONTANO.
+        I free gift (free_gift_titles) NON contano quando la riga è gratis."""
         period = self._shipping_period_for(order_date)
         formula = period.get("formula")
         excludes = formula.get("exclude") if formula else []
+        free_gift = formula.get("free_gift", set()) if formula else set()
         total = 0
         for li in order.get("line_items") or []:
             if self._is_excluded(li.get("title") or "", excludes or []):
+                continue
+            if free_gift and (li.get("title") or "").strip().lower() in free_gift \
+                    and self._line_is_free(li):
                 continue
             try:
                 total += int(li.get("quantity") or 0)

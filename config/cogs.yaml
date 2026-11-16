@@ -184,6 +184,18 @@ cogs_schedule:
       "Cable Bracelet": 2.58
       # Size adjuster — $1.72
       "Ring Size Adjuster Kit": 1.72
+      # FREE GIFT bracelets (offerta "2 free bracelets", dal 2026-10-20). Costo REALE da stock
+      # order HyperSKU 11/11/2026 = prezzo fabbrica Danna x1.1 (markup HyperSKU):
+      # rope steel 0.90 / rope gold 1.40 / cuban steel 1.00 / cuban gold 1.50.
+      # Titoli line item (pre-rinomina) + titoli prodotto attuali.
+      "Rope Bracelet": 1.54
+      "Gold Rope Bracelet": 1.54
+      "Cuban Bracelet": 1.65
+      "Gold Cuban Bracelet": 1.65
+      "White Gold Rope Bracelet": 0.99
+      "Silver Rope Bracelet": 0.99
+      "White Gold Cuban Bracelet": 1.10
+      "Silver Cuban Bracelet": 1.10
     classic_rings:
       carnelian-signet-ring: 2.95
       green-stone-signet-ring: 2.95
@@ -256,3 +268,15 @@ shipping:
         - download
         - warranty
         - donation
+      # FREE GIFT: questi titoli (match esatto, case-insensitive) NON contano come pezzi
+      # SOLO quando la riga è gratis (totale riga dopo sconti = $0). Se venduti a prezzo
+      # pieno contano normalmente. Il COGS resta comunque contato (vedi exact_titles).
+      free_gift_titles:
+        - Rope Bracelet
+        - Gold Rope Bracelet
+        - Cuban Bracelet
+        - Gold Cuban Bracelet
+        - White Gold Rope Bracelet
+        - Silver Rope Bracelet
+        - White Gold Cuban Bracelet
+        - Silver Cuban Bracelet

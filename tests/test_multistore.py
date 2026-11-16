@@ -89,7 +89,7 @@ def test_store_view_and_section_rendering():
     assert "📣 Ad spend $100.00" in sec
     assert "📈 CVR 5.00%" in sec                          # CVR proprio dello store
     assert "💵 Net operating" not in sec                 # net solo sulla riga TOTAL
-    assert "_(own AOV/COGS)_" in sec
+    assert "_(own day)_" in sec
     assert "📣 Meta ROAS 3.00x (break-even" in sec       # vs store break-even
     # sessioni non disponibili -> CVR n/a
     v2 = build_store_view("com", 1000.0, 10, 200.0, 0.0, be, store_sessions=None)

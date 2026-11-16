@@ -121,7 +121,8 @@ def _store_views_live(stores: list) -> list:
     for label, _orders, _hmap, mm in stores:
         be = store_breakeven(
             [{"revenue": mm.revenue, "num_orders": mm.num_orders,
-              "cogs_total": mm.cogs_total, "day": mm.day}], label)
+              "cogs_total": mm.cogs_total, "shipping_total": mm.shipping_total,
+              "day": mm.day}], label)
         views.append(build_store_view(
             label, mm.revenue, mm.num_orders, mm.cogs_total, mm.ads_spend, be,
             shipping_total=mm.shipping_total, payment_fees=mm.payment_fees,
@@ -233,11 +234,51 @@ def build_daily_report(
     # Break-even ROAS/CPA dalla media dei 4 giorni PRECEDENTI (da daily_metrics).
     breakeven = _load_breakeven(window.day_str)
 
+    # Report giornaliero: break-even PER STORE = 4 giorni POOLED (store_daily, spedizione
+    # reale), non own-day. Le sezioni ads (tutte .com) usano lo STESSO break-even del .com,
+    # così store e piattaforme mostrano un solo numero.
+    store_views = _pooled_store_breakevens(g.store_views, window.day_str)
+    com = next((v for v in store_views if v.get("label") == "com"), None)
+    if com and (com.get("breakeven") or {}).get("roas"):
+        breakeven = {**(breakeven or {}), "roas": com["breakeven"]["roas"],
+                     "cpa": com["breakeven"]["cpa"]}
+
     return g.metrics, format_report(
         g.metrics, g.meta_daily, g.meta_campaigns, g.klaviyo_daily, g.klaviyo_campaigns,
         g.tiktok_daily, g.tiktok_campaigns, g.google_daily, breakeven=breakeven,
-        store_views=g.store_views, persist_failures=g.persist_failures,
+        store_views=store_views, persist_failures=g.persist_failures,
     )
+
+
+def _pooled_store_breakevens(views: list, day: str, store=None) -> list:
+    """Sostituisce il break-even own-day di ogni vista store con quello POOLED sugli ultimi
+    4 giorni con ordini PRIMA di `day` (store_daily, con spedizione reale). Se il DB non
+    risponde o non ci sono righe, lascia il break-even own-day (il report parte comunque)."""
+    from src.metrics.store_report import store_breakeven
+
+    try:
+        if store is None:
+            from src.db.supabase_client import SupabaseStore
+
+            store = SupabaseStore()
+    except Exception as exc:  # noqa: BLE001
+        print(f"[report] break-even pooled per store non calcolato: {exc}")
+        return views
+    out = []
+    for v in views:
+        try:
+            rows = store.get_store_daily_before(day, v["label"], limit=4)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[report] store_daily {v.get('label')} non letto: {exc}")
+            rows = []
+        if rows:
+            be_rows = [{"revenue": _f(r.get("revenue")), "num_orders": int(r.get("orders") or 0),
+                        "cogs_total": _f(r.get("cogs_total")),
+                        "shipping_total": _f(r.get("shipping_total")), "day": r["day"]}
+                       for r in rows]
+            v = {**v, "breakeven": store_breakeven(be_rows, v["label"]), "be_basis": "pooled"}
+        out.append(v)
+    return out
 
 
 def _short_err(err) -> str:
@@ -1887,7 +1928,8 @@ def period_store_views(store_daily_rows: list[dict], com_ads_spend: float) -> li
         last4 = sorted([r for r in day_rows[label] if int(r.get("orders") or 0) > 0],
                        key=lambda r: r["day"], reverse=True)[:4]
         be_rows = [{"revenue": _f(r.get("revenue")), "num_orders": int(r.get("orders") or 0),
-                    "cogs_total": _f(r.get("cogs_total")), "day": r["day"]} for r in last4]
+                    "cogs_total": _f(r.get("cogs_total")),
+                    "shipping_total": _f(r.get("shipping_total")), "day": r["day"]} for r in last4]
         be = store_breakeven(be_rows, label)
         ads = _f(com_ads_spend) if label == "com" else 0.0
         sessions = agg["sessions"] if agg["has_sessions"] else None

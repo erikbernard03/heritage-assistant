@@ -106,7 +106,8 @@ def format_store_section(view: dict, meta_daily: Optional[dict] = None,
     cvr = view.get("store_cvr")
     cvr_s = f"{cvr*100:.2f}%" if cvr else "n/a"
     lines.append(f"   📈 CVR {cvr_s}")
-    lines.append(f"   ⚖️ Break-even ROAS {be_roas} · CPA {be_cpa} _(own AOV/COGS)_")
+    basis = "4-day pooled" if view.get("be_basis") == "pooled" else "own day"
+    lines.append(f"   ⚖️ Break-even ROAS {be_roas} · CPA {be_cpa} _({basis})_")
     # Meta/Google ROAS confrontati col break-even DELLO STORE (solo dove passati).
     ref = be.get("roas")
     for emoji, nm, d in (("📣", "Meta", meta_daily), ("🔎", "Google", google_daily)):

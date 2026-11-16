@@ -72,7 +72,7 @@ def test_snapshot_math_and_layout():
     # net operating/profit NON compaiono nella sezione store — solo sulla riga TOTAL
     assert "💵 Net operating" not in text
     # break-even dello store (own AOV/COGS): 75/51.175 = 1.47x ; CPA $51.17
-    assert "⚖️ Break-even ROAS 1.47x · CPA $51.17 _(own AOV/COGS)_" in text
+    assert "⚖️ Break-even ROAS 1.47x · CPA $51.17 _(own day)_" in text
     # riga TOTAL: net operating 102.35, net = 102.35 − 203.90(fixed) = −101.55
     assert "Σ *TOTAL*" in text
     assert "Net operating *$102.35*" in text
@@ -114,7 +114,7 @@ def test_build_today_snapshot_wiring(monkeypatch):
     assert "Today so far — 2026-08-19 14:30 Rome" in text
     assert "today's ad attribution is provisional" in text
     # break-even per store dai propri numeri (own AOV/COGS)
-    assert "_(own AOV/COGS)_" in text
+    assert "_(own day)_" in text
 
 
 def test_build_yesterday_snapshot_wiring(monkeypatch):
