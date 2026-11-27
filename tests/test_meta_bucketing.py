@@ -258,3 +258,68 @@ def test_refresh_meta_range_unaligned_rebuckets_hourly(monkeypatch):
     assert store.daily["2026-08-13"].spend == 5.0 and store.daily["2026-08-13"].orders == 1
     modes = {day: mode for (day, spend, orders, mode) in result}
     assert modes == {"2026-08-12": "hourly→report-tz", "2026-08-13": "hourly→report-tz"}
+
+
+class _StoredCaptureStore(_CaptureStore):
+    """Store con valori meta_daily già memorizzati (per la regola non-zero)."""
+    def __init__(self, stored):
+        super().__init__()
+        self._stored = stored
+
+    def get_meta_daily_for_day(self, day):
+        return self._stored.get(day)
+
+
+def test_refresh_meta_range_never_overwrites_nonzero_with_zero(monkeypatch):
+    # Ad account cambiato: l'account attuale non ha dati per i giorni vecchi -> 0.
+    # Un valore memorizzato NON-ZERO va TENUTO; un giorno memorizzato a 0 si può scrivere.
+    monkeypatch.setattr("config.settings.META_ACCESS_TOKEN", "x")
+    monkeypatch.setattr("config.settings.META_AD_ACCOUNT_ID", "act_123")
+    from src.report import refresh_meta_range
+
+    store = _StoredCaptureStore({"2026-03-01": {"spend": 812.5, "orders": 9},
+                                 "2026-03-02": {"spend": 0, "orders": 0}})
+    meta = _FakeMeta(account_tz="Asia/Dubai", daily_by_day={})
+    result = refresh_meta_range("2026-03-01", "2026-03-02", meta=meta, store=store)
+    assert "2026-03-01" not in store.daily          # non sovrascritto
+    assert store.daily["2026-03-02"].spend == 0.0   # 0 su 0: ok
+    modes = {d: m for (d, s, o, m) in result}
+    assert modes["2026-03-01"] == "kept (non-zero stored)"
+
+
+class _PartialHourlyMeta(_FakeMeta):
+    """Orario incompleto (Meta su date vecchie) + totale giornaliero completo."""
+    def __init__(self, hourly, daily_by_day, account_tz="Europe/Rome"):
+        super().__init__(hourly=hourly, account_tz=account_tz, daily_by_day=daily_by_day)
+
+    def get_campaign_insights(self, since, until, time_increment=1):
+        return [r for d, rows in self._daily_by_day.items() if since <= d <= until for r in rows]
+
+
+def test_refresh_meta_range_incomplete_hourly_falls_back_to_daily(monkeypatch):
+    monkeypatch.setattr("config.settings.META_ACCESS_TOKEN", "x")
+    monkeypatch.setattr("config.settings.META_AD_ACCOUNT_ID", "act_123")
+    from src.report import refresh_meta_range
+
+    hourly = [_hrow("2025-09-10", 12, spend="5", orders=0, revenue=0.0)]   # solo $5 orari
+    daily = {"2025-09-10": [_drow(spend="300", orders=4, revenue=500.0)],
+             "2025-09-11": [_drow(spend="250", orders=3, revenue=400.0)]}
+    meta = _PartialHourlyMeta(hourly, daily)
+    store = _CaptureStore()
+    result = refresh_meta_range("2025-09-10", "2025-09-11", meta=meta, store=store)
+    assert store.daily["2025-09-10"].spend == 300.0
+    assert store.daily["2025-09-11"].spend == 250.0
+    assert {m for (_, _, _, m) in result} == {"daily (account tz)"}
+
+
+def test_refresh_meta_range_complete_hourly_kept(monkeypatch):
+    monkeypatch.setattr("config.settings.META_ACCESS_TOKEN", "x")
+    monkeypatch.setattr("config.settings.META_AD_ACCOUNT_ID", "act_123")
+    from src.report import refresh_meta_range
+
+    hourly = [_hrow("2025-09-10", 12, spend="300", orders=4, revenue=500.0)]
+    daily = {"2025-09-10": [_drow(spend="300", orders=4, revenue=500.0)]}
+    meta = _PartialHourlyMeta(hourly, daily, account_tz="UTC")
+    store = _CaptureStore()
+    result = refresh_meta_range("2025-09-10", "2025-09-10", meta=meta, store=store)
+    assert {m for (_, _, _, m) in result} == {"hourly→report-tz"}
