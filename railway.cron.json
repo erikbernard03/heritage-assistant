@@ -5,7 +5,7 @@
   },
   "deploy": {
     "startCommand": "python -m src.run_daily",
-    "cronSchedule": "0 22,23 * * *",
+    "cronSchedule": "0 20 * * *",
     "restartPolicyType": "NEVER"
   }
 }
