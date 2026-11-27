@@ -628,6 +628,7 @@ def refresh_meta_range(
     #    ALLINEATO (account tz == REPORT_TZ): salta l'orario, i giorni Meta mappano 1:1 → il
     #    percorso per-giorno usa la pull GIORNALIERA (no-op di re-bucketing).
     by_rome_day: Optional[dict] = None
+    hourly_incomplete = False
     aligned, account_tz = _meta_tz_aligned(meta)
     if aligned:
         print(f"[refresh_meta] account_tz == REPORT_TZ ({settings.REPORT_TZ}) · "
@@ -644,28 +645,62 @@ def refresh_meta_range(
                     f"[refresh_meta] ORARIO→{settings.REPORT_TZ}: account_tz={account_tz} · "
                     f"{len(hourly)} righe orarie [{since}→{until}] → {len(days)} giorni."
                 )
+                # COMPLETEZZA: per date vecchie Meta può restituire il breakdown orario solo
+                # in parte. Se la spesa oraria è < 90% della spesa giornaliera dello stesso
+                # intervallo, l'orario è incompleto -> si usa la pull GIORNALIERA.
+                if by_rome_day is not None and hasattr(meta, "get_campaign_insights"):
+                    try:
+                        daily_rows = meta.get_campaign_insights(
+                            d0.isoformat(), d1.isoformat(), time_increment=1)
+                        daily_total = sum(float(r.get("spend") or 0) for r in daily_rows)
+                        hourly_total = sum(
+                            float(r.get("spend") or 0)
+                            for day in days for r in by_rome_day.get(day, []))
+                        if daily_total > 0 and hourly_total < 0.9 * daily_total:
+                            print(
+                                f"[refresh_meta] ⚠️ orario incompleto ({hourly_total:.2f} vs "
+                                f"giornaliero {daily_total:.2f}) -> pull GIORNALIERA per-giorno."
+                            )
+                            by_rome_day = None
+                            hourly_incomplete = True
+                    except Exception as exc:  # noqa: BLE001
+                        print(f"[refresh_meta] ⚠️ controllo completezza fallito ({exc}).")
             else:
                 print("[refresh_meta] ⚠️ breakdown orario assente -> fallback per-giorno (_load_meta).")
         except Exception as exc:  # noqa: BLE001 — degrada al per-giorno
             print(f"[refresh_meta] ⚠️ pull oraria bulk fallita ({exc}) -> fallback per-giorno.")
+
+    def _write(day: str, computed, mode: str) -> None:
+        # REGOLA DI SICUREZZA NON-ZERO (come Google): non sovrascrivere MAI un meta_daily
+        # memorizzato NON-ZERO con un risultato tutto a zero (es. ad account cambiato:
+        # l'account attuale non ha i dati dei giorni serviti dal vecchio account).
+        if computed.spend == 0 and computed.orders == 0 and hasattr(store, "get_meta_daily_for_day"):
+            try:
+                stored = store.get_meta_daily_for_day(day)
+            except Exception:  # noqa: BLE001
+                stored = None
+            if stored and (float(stored.get("spend") or 0) > 0 or int(stored.get("orders") or 0) > 0):
+                out.append((day, round(float(stored.get("spend") or 0), 2),
+                            int(stored.get("orders") or 0), "kept (non-zero stored)"))
+                return
+        store.upsert_meta_daily(computed)
+        store.upsert_meta_campaigns(computed)
+        out.append((day, round(computed.spend, 2), computed.orders, mode))
 
     out: list[tuple] = []
     for day in days:
         try:
             if by_rome_day is not None:
                 rows = by_rome_day.get(day, [])
-                computed = compute_meta_metrics(day, rows, account_currency=currency)
-                store.upsert_meta_daily(computed)
-                store.upsert_meta_campaigns(computed)
-                out.append((day, round(computed.spend, 2), computed.orders, "hourly→report-tz"))
-            elif aligned:
+                _write(day, compute_meta_metrics(day, rows, account_currency=currency),
+                       "hourly→report-tz")
+            elif aligned or hourly_incomplete:
                 # account tz == REPORT_TZ: pull GIORNALIERA diretta (giorni Meta 1:1), con la
                 # stessa `meta`/`store` iniettate (nessun re-bucketing, nessuna pull oraria).
+                # Orario incompleto: pull GIORNALIERA (giorni del fuso account).
                 rows = meta.get_daily_campaign_insights(day)
-                computed = compute_meta_metrics(day, rows, account_currency=currency)
-                store.upsert_meta_daily(computed)
-                store.upsert_meta_campaigns(computed)
-                out.append((day, round(computed.spend, 2), computed.orders, "daily 1:1"))
+                _write(day, compute_meta_metrics(day, rows, account_currency=currency),
+                       "daily 1:1" if aligned else "daily (account tz)")
             else:
                 # fallback: percorso standard per-giorno (ri-bucketing orario con proprio fallback)
                 daily_dict, _camps, spend = _load_meta(day, persist=True)
