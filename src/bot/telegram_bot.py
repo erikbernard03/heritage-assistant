@@ -441,12 +441,12 @@ async def cmd_refresh_meta(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         await update.message.reply_text("Usage: /refresh_meta YYYY-MM-DD [YYYY-MM-DD]")
         return
 
-    msg = await update.message.reply_text(f"⏳ Re-bucketing Meta {start} → {end} (hourly→Rome)…")
+    msg = await update.message.reply_text(f"⏳ Re-bucketing Meta {start} → {end} ({settings.REPORT_TZ} days)…")
     try:
         from src.report import refresh_meta_range
 
         result = await asyncio.to_thread(refresh_meta_range, start, end)
-        lines = ["✅ Meta re-bucketed into Europe/Rome days (differs slightly from Ads Manager):"]
+        lines = [f"✅ Meta re-bucketed into {settings.REPORT_TZ} days (differs slightly from Ads Manager):"]
         for row in result:
             day, spend, orders, mode = row
             if spend == "ERR":
