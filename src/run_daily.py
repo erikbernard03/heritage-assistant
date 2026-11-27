@@ -14,19 +14,18 @@ GARANZIE DI TERMINAZIONE (anti-hang):
   connection pool ancora vivi (es. il thread di refresh token di Supabase), che
   altrimenti terrebbero il processo in stato Running per ore.
 
-Schedulazione su Railway (Cron Schedule in UTC, niente ora legale):
+Schedulazione su Railway (Cron Schedule in UTC):
 
-    Cron Schedule (UTC):  0 22,23 * * *
+    Cron Schedule (UTC):  0 20 * * *      (= mezzanotte Asia/Dubai, UTC+4, NO DST)
     Variabile (opzionale): RAILWAY_CRON_GUARD  (default = guardia ATTIVA)
 
-La guardia mezzanotte-Roma è ATTIVA DI DEFAULT (anche senza env var). Per disattivarla
+La guardia mezzanotte-REPORT_TZ è ATTIVA DI DEFAULT (anche senza env var). Per disattivarla
 (test/refresh immediato) imposta RAILWAY_CRON_GUARD=0.
-La guardia fa procedere SOLO la run che cade alle 00:xx di Europe/Rome:
-- estate (CEST, UTC+2): 22:00 UTC = 00:00 Roma -> procede; 23:00 UTC = 01:00 -> salta
-- inverno (CET,  UTC+1): 22:00 UTC = 23:00 Roma -> salta;  23:00 UTC = 00:00 -> procede
-=> esattamente un report al giorno, sempre a mezzanotte di Roma, tutto l'anno.
-(Le esecuzioni che parti vedi "alle 00:02 / 01:02" sono proprio gli orari di Roma
-delle due run UTC, con il piccolo ritardo di schedulazione di Railway.)
+La guardia fa procedere SOLO la run che cade alle 00:xx del fuso dei report (settings.REPORT_TZ,
+default Asia/Dubai). Dubai non ha ora legale: 20:00 UTC = 00:00 Dubai tutto l'anno, quindi con
+cron `0 20 * * *` parte esattamente UN report al giorno a mezzanotte di Dubai.
+(La guardia resta generica: con un fuso DST basterebbe schedulare i due slot UTC di confine,
+come si faceva per Europe/Rome con `0 22,23 * * *`.)
 """
 from __future__ import annotations
 
@@ -35,6 +34,7 @@ import sys
 import threading
 import time as _time
 from datetime import datetime
+from typing import Optional
 
 import pytz
 import requests
@@ -61,20 +61,30 @@ def _start_watchdog(seconds: int) -> None:
     threading.Thread(target=_kill, daemon=True, name="run-daily-watchdog").start()
 
 
-def _should_run_now() -> tuple[bool, int]:
+def _should_run_now(now: Optional[datetime] = None) -> tuple[bool, int]:
     """
-    (deve_inviare, ora_Roma).
+    (deve_inviare, ora_REPORT_TZ).
 
-    La guardia mezzanotte-Roma è ATTIVA DI DEFAULT (anche se la env var non è impostata):
-    invia SOLO se a Europe/Rome è l'ora 00:xx. Così, con cron UTC `0 22,23 * * *`, una
-    sola delle due run cade a mezzanotte di Roma (DST-safe) e invia; l'altra esce.
+    La guardia mezzanotte-REPORT_TZ è ATTIVA DI DEFAULT (anche se la env var non è impostata):
+    invia SOLO se nel fuso dei report (settings.REPORT_TZ, default Asia/Dubai) è l'ora 00:xx.
+    Dubai non ha ora legale, quindi mezzanotte Dubai = 20:00 UTC tutto l'anno: con cron UTC
+    `0 20 * * *` la run cade sempre a mezzanotte Dubai e invia (una sola volta al giorno).
+    La logica è GENERICA (non Rome-specifica): per un fuso con DST basterebbero i due slot UTC.
     Per disabilitare la guardia (es. test/refresh immediato): RAILWAY_CRON_GUARD=0.
+    `now` è iniettabile per i test (qualsiasi istante tz-aware o naive-UTC).
     """
-    rome_hour = datetime.now(pytz.timezone(settings.TIMEZONE)).hour
+    tz = pytz.timezone(settings.REPORT_TZ)
+    if now is None:
+        local = datetime.now(tz)
+    else:
+        if now.tzinfo is None:
+            now = pytz.utc.localize(now)
+        local = now.astimezone(tz)
+    local_hour = local.hour
     guard = os.getenv("RAILWAY_CRON_GUARD", "1").strip().lower()
     if guard in ("0", "false", "no", "off", "disabled"):
-        return True, rome_hour       # guardia disabilitata -> esegue/invia sempre
-    return rome_hour == 0, rome_hour
+        return True, local_hour       # guardia disabilitata -> esegue/invia sempre
+    return local_hour == 0, local_hour
 
 
 def _send(text: str) -> None:
@@ -99,13 +109,14 @@ def _send(text: str) -> None:
 
 def main() -> int:
     """Esegue una volta sola e ritorna un exit code (0 = ok)."""
-    should_send, rome_hour = _should_run_now()
-    rome_now = datetime.now(pytz.timezone(settings.TIMEZONE)).strftime("%Y-%m-%d %H:%M")
+    should_send, local_hour = _should_run_now()
+    tz_name = settings.REPORT_TZ
+    local_now = datetime.now(pytz.timezone(tz_name)).strftime("%Y-%m-%d %H:%M")
     guard_env = os.getenv("RAILWAY_CRON_GUARD", "(unset→guard ON)")
     print(
-        f"[run_daily] Rome now {rome_now} (hour {rome_hour}) · "
+        f"[run_daily] {tz_name} now {local_now} (hour {local_hour}) · "
         f"RAILWAY_CRON_GUARD={guard_env} · decision="
-        f"{'SEND (midnight Rome)' if should_send else 'SKIP (not midnight Rome)'}",
+        f"{'SEND (midnight ' + tz_name + ')' if should_send else 'SKIP (not midnight ' + tz_name + ')'}",
         flush=True,
     )
     if not should_send:

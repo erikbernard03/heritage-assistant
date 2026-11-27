@@ -73,7 +73,7 @@ def rome_day_for_hour(
     Esempio: Dubai (UTC+4) 2026-08-12 01:00 -> Rome (CEST, UTC+2) 2026-08-11 23:00
     -> giorno di Roma '2026-08-11'.
     """
-    target_tz_name = target_tz_name or settings.TIMEZONE
+    target_tz_name = target_tz_name or settings.REPORT_TZ
     acct_tz = pytz.timezone(account_tz_name)
     rome_tz = pytz.timezone(target_tz_name)
     hour = _hour_of(hourly_bucket)

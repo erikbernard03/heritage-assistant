@@ -1,7 +1,8 @@
 """
 Aggregazioni temporali delle vendite (per ORA del giorno) dagli ordini Shopify.
-Il fuso è Europe/Rome: l'ora si ricava da created_at dell'ordine convertito a Roma.
-Codice puro/deterministico.
+Il fuso è quello dei report (settings.REPORT_TZ, default Asia/Dubai): l'ora si ricava da
+created_at dell'ordine convertito in quel fuso. `remap_hours` ri-mappa (solo per il display)
+verso un altro fuso, DST-aware. Codice puro/deterministico.
 """
 from __future__ import annotations
 
@@ -41,7 +42,7 @@ def revenue_by_hour(orders: list[dict], tz_name: str | None = None,
     (created_at convertito). Cancellati esclusi. Revenue in USD AL NETTO DELLE TASSE
     (order_revenue_usd). `currency_to_usd`: fx valuta-base-store → USD (1.0 .com, tasso .co).
     """
-    tz = pytz.timezone(tz_name or settings.TIMEZONE)
+    tz = pytz.timezone(tz_name or settings.REPORT_TZ)
     out: dict[int, dict] = {}
     for o in orders:
         if o.get("cancelled_at"):
@@ -62,7 +63,7 @@ def tz_shift_hours(month_key: str, target_tz_name: str,
     Differenza di offset (target − base) in ORE INTERE per il mese `month_key` ('YYYY-MM'),
     valutata a metà mese (gestisce l'ora legale). Es. Roma→Dubai: +2 d'estate, +3 d'inverno.
     """
-    base_tz_name = base_tz_name or settings.TIMEZONE
+    base_tz_name = base_tz_name or settings.REPORT_TZ
     y, mo = int(str(month_key)[:4]), int(str(month_key)[5:7])
     naive = datetime(y, mo, 15, 12, 0)
     base_off = pytz.timezone(base_tz_name).localize(naive).utcoffset()

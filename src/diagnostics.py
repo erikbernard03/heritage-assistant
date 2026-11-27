@@ -23,7 +23,7 @@ def _mask(v: str) -> str:
 
 def _rome_window(days_back_start: int, days_back_end: int):
     """Finestra [inizio, fine) in Europe/Rome. (1,1)=ieri; (7,1)=ultimi 7 giorni."""
-    tz = pytz.timezone(settings.TIMEZONE)
+    tz = pytz.timezone(settings.REPORT_TZ)
     today = datetime.now(tz).date()
     start_d = today - timedelta(days=days_back_start)
     end_d = today - timedelta(days=days_back_end - 1)
@@ -204,7 +204,7 @@ def meta_diagnostic() -> str:
         out.append(f"⚠️ bucketing status non determinato: {exc}")
 
     # 2) insights ultimi 7 giorni, per giorno (include 'ieri')
-    tz = pytz.timezone(settings.TIMEZONE)
+    tz = pytz.timezone(settings.REPORT_TZ)
     today = datetime.now(tz).date()
     yesterday = today - timedelta(days=1)
     since = (today - timedelta(days=7)).isoformat()
@@ -285,7 +285,7 @@ def triplewhale_diagnostic() -> str:
         out.append(f"❌ /me call FAILED: {exc}")
 
     # 1) metriche TikTok calcolate per ieri + ultimi 7 giorni
-    tz = pytz.timezone(settings.TIMEZONE)
+    tz = pytz.timezone(settings.REPORT_TZ)
     today = datetime.now(tz).date()
     yesterday = (today - timedelta(days=1)).isoformat()
     since7 = (today - timedelta(days=7)).isoformat()
@@ -345,7 +345,7 @@ def google_diagnostic() -> str:
     tw = TripleWhaleConnector()
     out.append(f"shopDomain used: {tw.shop_domain or '(EMPTY!)'}")
 
-    tz = pytz.timezone(settings.TIMEZONE)
+    tz = pytz.timezone(settings.REPORT_TZ)
     today = datetime.now(tz).date()
     yesterday = (today - timedelta(days=1)).isoformat()
     since7 = (today - timedelta(days=7)).isoformat()
@@ -478,7 +478,7 @@ def stripe_diagnostic() -> str:
         out.append(f"\n❌ connector init failed: {exc}")
         return "\n".join(out)
 
-    tz = pytz.timezone(settings.TIMEZONE)
+    tz = pytz.timezone(settings.REPORT_TZ)
     today = datetime.now(tz).date()
     yday = today - timedelta(days=1)
 
@@ -584,7 +584,7 @@ def shopify_diagnostic() -> str:
         for s in _SHOPIFY_NEEDED_SCOPES:
             out.append(f"    {'✅' if s in granted else '❌'} {s}")
 
-        tz = pytz.timezone(settings.TIMEZONE)
+        tz = pytz.timezone(settings.REPORT_TZ)
         today = datetime.now(tz).date()
 
         def _count_orders(d):
@@ -749,7 +749,7 @@ def day_audit(day: str) -> str:
         out.append(f"daily_metrics read failed: {exc}")
 
     # ordini al confine di mezzanotte (±30 min dai due bordi)
-    tz = pytz.timezone(settings.TIMEZONE)
+    tz = pytz.timezone(settings.REPORT_TZ)
     out.append("Orders within ±30 min of a midnight boundary:")
     found = 0
     for o in orders:

@@ -38,7 +38,7 @@ class DayWindow:
 
 def day_window(target_date) -> DayWindow:
     """Intervallo [00:00, 24:00) di un giorno specifico in Europe/Rome, tz-aware."""
-    tz = pytz.timezone(settings.TIMEZONE)
+    tz = pytz.timezone(settings.REPORT_TZ)
     start = tz.localize(datetime.combine(target_date, time.min))
     end = start + timedelta(days=1)
     return DayWindow(day_str=target_date.isoformat(), start=start, end=end)
@@ -46,7 +46,7 @@ def day_window(target_date) -> DayWindow:
 
 def yesterday_window(now: Optional[datetime] = None) -> DayWindow:
     """Intervallo [00:00, 24:00) di IERI in Europe/Rome, tz-aware."""
-    tz = pytz.timezone(settings.TIMEZONE)
+    tz = pytz.timezone(settings.REPORT_TZ)
     now = now.astimezone(tz) if now else datetime.now(tz)
     return day_window((now - timedelta(days=1)).date())
 
@@ -60,7 +60,7 @@ def _orders_in_window(orders: list[dict], window: DayWindow) -> list[dict]:
     boundary). Qui rifiltriamo lato nostro con semantica [start, end) così ogni ordine cade in
     UN solo giorno Europe/Rome. Ordini senza created_at valido vengono tenuti (best-effort).
     """
-    tz = pytz.timezone(settings.TIMEZONE)
+    tz = pytz.timezone(settings.REPORT_TZ)
     kept: list[dict] = []
     for o in orders:
         raw = o.get("created_at")
@@ -82,7 +82,7 @@ def refresh_today_and_yesterday() -> str:
     Force re-pull di TUTTE le piattaforme per OGGI e IERI, sovrascrive le righe DB,
     e ritorna il report (di IERI, quello canonico) già rigenerato e aggiornato.
     """
-    tz = pytz.timezone(settings.TIMEZONE)
+    tz = pytz.timezone(settings.REPORT_TZ)
     today = datetime.now(tz).date()
     yesterday = today - timedelta(days=1)
     # IERI: report canonico (ritornato per l'invio)
@@ -314,12 +314,13 @@ def build_today_snapshot(now: Optional[datetime] = None) -> str:
     NON persiste (dato parziale: non deve inquinare daily_metrics). Break-even dai
     numeri di oggi. Attribuzione ads provvisoria (revenue/ROAS si assestano dopo).
     """
-    tz = pytz.timezone(settings.TIMEZONE)
+    tz = pytz.timezone(settings.REPORT_TZ)
     now = now.astimezone(tz) if now else datetime.now(tz)
     today = now.date()
     g = _gather_day(day_window(today), persist=False)
+    _tz_label = settings.REPORT_TZ.split("/")[-1]      # es. "Dubai"
     header = (
-        f"📊 *Today so far — {today.isoformat()} {now.strftime('%H:%M')} Rome* _(USD)_"
+        f"📊 *Today so far — {today.isoformat()} {now.strftime('%H:%M')} {_tz_label}* _(USD)_"
     )
     return format_snapshot(g, _own_day_breakeven(g.metrics), header, provisional=True)
 
@@ -330,7 +331,7 @@ def build_yesterday_snapshot(now: Optional[datetime] = None) -> str:
     chiamata. Persiste (giorno canonico completo: refresh utile). Break-even dai numeri
     di ieri stesso.
     """
-    tz = pytz.timezone(settings.TIMEZONE)
+    tz = pytz.timezone(settings.REPORT_TZ)
     now = now.astimezone(tz) if now else datetime.now(tz)
     yday = (now - timedelta(days=1)).date()
     g = _gather_day(day_window(yday), persist=True)
@@ -483,12 +484,18 @@ def meta_bucketing_status(meta=None) -> dict:
 
     if meta is None:
         meta = MetaConnector()
-    target_tz = settings.TIMEZONE
+    target_tz = settings.REPORT_TZ
     try:
         account_tz = meta.get_account_timezone_name()
     except Exception as exc:  # noqa: BLE001
         return {"mode": "unknown", "account_tz": None, "target_tz": target_tz,
                 "detail": f"timezone_name non leggibile: {exc}"}
+
+    # Allineato: account tz == REPORT_TZ -> giorni Meta 1:1, nessun re-bucketing orario.
+    if _tz_equivalent(account_tz, target_tz):
+        return {"mode": "daily 1:1 (account tz == report tz)", "account_tz": account_tz,
+                "target_tz": target_tz,
+                "detail": f"account e report sullo stesso fuso ({account_tz}) -> pull giornaliera diretta"}
 
     tz = pytz.timezone(target_tz)
     y = (datetime.now(tz).date() - timedelta(days=1)).isoformat()
@@ -508,35 +515,64 @@ def meta_bucketing_status(meta=None) -> dict:
                 "detail": f"pull oraria fallita -> fallback giornaliero: {exc}"}
 
 
+def _tz_equivalent(tz_a: Optional[str], tz_b: Optional[str]) -> bool:
+    """True se due nomi di fuso sono lo STESSO fuso (confronto robusto al naming)."""
+    if not tz_a or not tz_b:
+        return False
+    a, b = str(tz_a).strip(), str(tz_b).strip()
+    if a.lower() == b.lower():
+        return True
+    # fallback: stesso identificativo zoneinfo canonico (es. alias storici)
+    try:
+        return pytz.timezone(a).zone == pytz.timezone(b).zone
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _meta_tz_aligned(meta) -> tuple[bool, Optional[str]]:
+    """
+    (allineato, account_tz): True quando il fuso dell'ad account Meta coincide con REPORT_TZ.
+    In quel caso i giorni Meta mappano 1:1 sui nostri giorni-report e il re-bucketing ORARIO
+    è un no-op: si usa direttamente la pull GIORNALIERA. Il fuso account è letto dall'API.
+    """
+    try:
+        account_tz = meta.get_account_timezone_name()
+    except Exception:  # noqa: BLE001 — in caso di dubbio NON si assume l'allineamento
+        return False, None
+    return _tz_equivalent(account_tz, settings.REPORT_TZ), account_tz
+
+
 def _meta_rows_for_rome_day(meta, day: str) -> list[dict]:
     """
-    Righe Meta (per campagna) per il giorno di calendario Europe/Rome `day`.
+    Righe Meta (per campagna) per il giorno di calendario REPORT_TZ `day`.
 
-    DEFAULT: breakdown ORARIO nel fuso dell'account (letto dinamicamente, es. Asia/Dubai)
-    ri-bucketato nei giorni di Roma (mezzanotte-mezzanotte di Roma, come Shopify). Si tira
-    UN GIORNO ACCOUNT IN PIÙ per lato ([day-1, day+1]) così nessuna ora va persa ai bordi.
+    ALLINEATO (account tz == REPORT_TZ, es. Asia/Dubai su entrambi): i giorni Meta mappano
+    1:1 → si usa la pull GIORNALIERA direttamente (il re-bucketing orario sarebbe un no-op).
 
-    FALLBACK graceful: se la pull oraria fallisce o il breakdown non è disponibile, si
-    ripiega sulla pull GIORNALIERA attuale (giorni del fuso account) e si logga un warning.
-
-    NB: con il re-bucketing i numeri differiranno LEGGERMENTE dalla vista giornaliera di
-    Ads Manager (che usa i giorni del fuso account, es. Dubai). È voluto e corretto: qui i
-    giorni Meta coincidono con quelli di Shopify/Europe/Rome.
+    NON allineato: breakdown ORARIO nel fuso dell'account (letto dinamicamente) ri-bucketato
+    nei giorni REPORT_TZ (mezzanotte-mezzanotte, come Shopify), tirando ±1 giorno account per
+    lato così nessuna ora va persa ai bordi. FALLBACK graceful: se la pull oraria fallisce o il
+    breakdown non c'è, pull GIORNALIERA (giorni del fuso account) con warning.
     """
     from src.metrics.meta import rebucket_hourly_to_daily_rows
 
-    # ±1 giorno account attorno al giorno di Roma, per non perdere ore ai bordi.
+    aligned, account_tz = _meta_tz_aligned(meta)
+    if aligned:
+        # no-op: account e report sullo stesso fuso -> giorni Meta == giorni report.
+        return meta.get_daily_campaign_insights(day)
+
+    # ±1 giorno account attorno al giorno report, per non perdere ore ai bordi.
     d = date.fromisoformat(day)
     since = (d - timedelta(days=1)).isoformat()
     until = (d + timedelta(days=1)).isoformat()
 
     try:
-        account_tz = meta.get_account_timezone_name()
+        account_tz = account_tz or meta.get_account_timezone_name()
         hourly = meta.get_hourly_campaign_insights(since, until)
         if hourly and any(meta.HOURLY_BREAKDOWN in r for r in hourly):
-            by_rome_day = rebucket_hourly_to_daily_rows(hourly, account_tz, settings.TIMEZONE)
+            by_rome_day = rebucket_hourly_to_daily_rows(hourly, account_tz, settings.REPORT_TZ)
             print(
-                f"[report] Meta bucketing ORARIO→{settings.TIMEZONE}: account_tz={account_tz} "
+                f"[report] Meta bucketing ORARIO→{settings.REPORT_TZ}: account_tz={account_tz} "
                 f"· {len(hourly)} righe orarie [{since}→{until}] → giorno {day} "
                 f"({len(by_rome_day.get(day, []))} campagne)"
             )
@@ -589,22 +625,29 @@ def refresh_meta_range(
     days = [(d0 + timedelta(days=i)).isoformat() for i in range((d1 - d0).days + 1)]
 
     # 1) tentativo BULK: una pull oraria per tutto l'intervallo (± 1 giorno account).
+    #    ALLINEATO (account tz == REPORT_TZ): salta l'orario, i giorni Meta mappano 1:1 → il
+    #    percorso per-giorno usa la pull GIORNALIERA (no-op di re-bucketing).
     by_rome_day: Optional[dict] = None
-    try:
-        account_tz = meta.get_account_timezone_name()
-        since = (d0 - timedelta(days=1)).isoformat()
-        until = (d1 + timedelta(days=1)).isoformat()
-        hourly = meta.get_hourly_campaign_insights(since, until)
-        if hourly and any(meta.HOURLY_BREAKDOWN in r for r in hourly):
-            by_rome_day = rebucket_hourly_to_daily_rows(hourly, account_tz, settings.TIMEZONE)
-            print(
-                f"[refresh_meta] ORARIO→{settings.TIMEZONE}: account_tz={account_tz} · "
-                f"{len(hourly)} righe orarie [{since}→{until}] → {len(days)} giorni Roma."
-            )
-        else:
-            print("[refresh_meta] ⚠️ breakdown orario assente -> fallback per-giorno (_load_meta).")
-    except Exception as exc:  # noqa: BLE001 — degrada al per-giorno
-        print(f"[refresh_meta] ⚠️ pull oraria bulk fallita ({exc}) -> fallback per-giorno.")
+    aligned, account_tz = _meta_tz_aligned(meta)
+    if aligned:
+        print(f"[refresh_meta] account_tz == REPORT_TZ ({settings.REPORT_TZ}) · "
+              f"giorni Meta 1:1 → pull GIORNALIERA per-giorno (no re-bucketing).")
+    else:
+        try:
+            account_tz = account_tz or meta.get_account_timezone_name()
+            since = (d0 - timedelta(days=1)).isoformat()
+            until = (d1 + timedelta(days=1)).isoformat()
+            hourly = meta.get_hourly_campaign_insights(since, until)
+            if hourly and any(meta.HOURLY_BREAKDOWN in r for r in hourly):
+                by_rome_day = rebucket_hourly_to_daily_rows(hourly, account_tz, settings.REPORT_TZ)
+                print(
+                    f"[refresh_meta] ORARIO→{settings.REPORT_TZ}: account_tz={account_tz} · "
+                    f"{len(hourly)} righe orarie [{since}→{until}] → {len(days)} giorni."
+                )
+            else:
+                print("[refresh_meta] ⚠️ breakdown orario assente -> fallback per-giorno (_load_meta).")
+        except Exception as exc:  # noqa: BLE001 — degrada al per-giorno
+            print(f"[refresh_meta] ⚠️ pull oraria bulk fallita ({exc}) -> fallback per-giorno.")
 
     out: list[tuple] = []
     for day in days:
@@ -614,7 +657,15 @@ def refresh_meta_range(
                 computed = compute_meta_metrics(day, rows, account_currency=currency)
                 store.upsert_meta_daily(computed)
                 store.upsert_meta_campaigns(computed)
-                out.append((day, round(computed.spend, 2), computed.orders, "hourly→Rome"))
+                out.append((day, round(computed.spend, 2), computed.orders, "hourly→report-tz"))
+            elif aligned:
+                # account tz == REPORT_TZ: pull GIORNALIERA diretta (giorni Meta 1:1), con la
+                # stessa `meta`/`store` iniettate (nessun re-bucketing, nessuna pull oraria).
+                rows = meta.get_daily_campaign_insights(day)
+                computed = compute_meta_metrics(day, rows, account_currency=currency)
+                store.upsert_meta_daily(computed)
+                store.upsert_meta_campaigns(computed)
+                out.append((day, round(computed.spend, 2), computed.orders, "daily 1:1"))
             else:
                 # fallback: percorso standard per-giorno (ri-bucketing orario con proprio fallback)
                 daily_dict, _camps, spend = _load_meta(day, persist=True)
@@ -917,7 +968,7 @@ def load_klaviyo_period(start_day: str, end_day: str) -> dict:
         from src.connectors.klaviyo import KlaviyoConnector
         from src.metrics.klaviyo import compute_flow_revenue, compute_klaviyo_metrics
 
-        tz = pytz.timezone(settings.TIMEZONE)
+        tz = pytz.timezone(settings.REPORT_TZ)
         s = tz.localize(datetime.combine(date.fromisoformat(start_day), time.min))
         # end ESCLUSIVO: mezzanotte del giorno DOPO end_day, così l'ultimo giorno è incluso.
         e = tz.localize(datetime.combine(date.fromisoformat(end_day) + timedelta(days=1), time.min))
@@ -966,7 +1017,7 @@ def refresh_klaviyo_month_cache(month: Optional[str] = None, store=None) -> Opti
     None se OK, altrimenti un messaggio d'errore (non solleva).
     """
     try:
-        tz = pytz.timezone(settings.TIMEZONE)
+        tz = pytz.timezone(settings.REPORT_TZ)
         today = datetime.now(tz).date()
         if month is None:
             month = f"{today.year}-{today.month:02d}"
@@ -1014,7 +1065,7 @@ def warm_klaviyo_past_months(store=None, today=None, max_new: int = 6) -> list[t
         return []
     try:
         store = store or SupabaseStore()
-        tz = pytz.timezone(settings.TIMEZONE)
+        tz = pytz.timezone(settings.REPORT_TZ)
         today = today or datetime.now(tz).date()
         current = f"{today.year}-{today.month:02d}"
 
@@ -1510,6 +1561,11 @@ def format_report(
         ):
             if line:
                 out.append(line)
+        # Google/TikTok (Triple Whale, account level) non si possono ri-bucketare orari:
+        # i loro giorni seguono il fuso dell'account Google (Hong Kong), non Dubai.
+        if google_daily or tiktok_daily:
+            out.append("   _ℹ️ Google/TikTok days follow the Google account timezone "
+                       "(Hong Kong), not the Dubai report day._")
         if klaviyo_daily:
             kla_rev = float(klaviyo_daily.get("revenue") or 0)
             out.append(f"✉️ Klaviyo campaign revenue: ${kla_rev:,.2f}")
@@ -2068,7 +2124,7 @@ def build_month_report(store=None, today=None) -> str:
 
         store = SupabaseStore()
     if today is None:
-        today = datetime.now(pytz.timezone(settings.TIMEZONE)).date()
+        today = datetime.now(pytz.timezone(settings.REPORT_TZ)).date()
 
     start_iso = today.replace(day=1).isoformat()
     end_iso = today.isoformat()
@@ -2097,7 +2153,7 @@ def build_last_month_report(store=None, today=None) -> str:
 
         store = SupabaseStore()
     if today is None:
-        today = datetime.now(pytz.timezone(settings.TIMEZONE)).date()
+        today = datetime.now(pytz.timezone(settings.REPORT_TZ)).date()
 
     first_this = today.replace(day=1)          # 1° del mese corrente
     last_prev = first_this - _td(days=1)        # ultimo giorno del mese scorso

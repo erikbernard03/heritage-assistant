@@ -33,7 +33,7 @@ def rome_today(today: Optional[date] = None) -> date:
         return today
     from datetime import datetime
 
-    return datetime.now(pytz.timezone(settings.TIMEZONE)).date()
+    return datetime.now(pytz.timezone(settings.REPORT_TZ)).date()
 
 
 def today_range(today: Optional[date] = None) -> tuple[str, str]:

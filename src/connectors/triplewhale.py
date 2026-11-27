@@ -85,8 +85,8 @@ class TripleWhaleConnector:
         return self._request("GET", "/users/api-keys/me")
 
     def _today_hour(self) -> int:
-        """todayHour richiesto dall'API, base-1 (1–25), ora corrente Europe/Rome."""
-        h = datetime.now(pytz.timezone(settings.TIMEZONE)).hour + 1
+        """todayHour richiesto dall'API, base-1 (1–25), ora corrente nel fuso dei report (REPORT_TZ)."""
+        h = datetime.now(pytz.timezone(settings.REPORT_TZ)).hour + 1
         return max(1, min(h, 25))
 
     def get_summary(self, start: str, end: str, today_hour: Optional[int] = None) -> dict:

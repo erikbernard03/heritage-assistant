@@ -146,22 +146,33 @@ def test_rebucketed_rows_apply_fx_once_for_eur_account():
 # refresh_meta_range — ri-bucketing storico (bulk) con upsert per giorno
 # --------------------------------------------------------------------------- #
 class _FakeMeta:
-    """Connettore Meta fittizio: una pull oraria bulk, tz account = Asia/Dubai."""
+    """
+    Connettore Meta fittizio. `account_tz` configurabile:
+    - == REPORT_TZ (Asia/Dubai): percorso ALLINEATO -> pull GIORNALIERA (daily_by_day).
+    - != REPORT_TZ: percorso ORARIO -> pull oraria bulk (hourly).
+    """
     HOURLY_BREAKDOWN = HOURLY_BREAKDOWN
 
-    def __init__(self, hourly):
-        self._hourly = hourly
+    def __init__(self, hourly=None, account_tz="Asia/Dubai", daily_by_day=None):
+        self._hourly = hourly or []
+        self._account_tz = account_tz
+        self._daily_by_day = daily_by_day or {}
         self.hourly_calls = []
+        self.daily_calls = []
 
     def get_account_currency(self):
         return "USD"
 
     def get_account_timezone_name(self):
-        return "Asia/Dubai"
+        return self._account_tz
 
     def get_hourly_campaign_insights(self, since, until):
         self.hourly_calls.append((since, until))
         return self._hourly
+
+    def get_daily_campaign_insights(self, day):
+        self.daily_calls.append(day)
+        return self._daily_by_day.get(day, [])
 
 
 class _CaptureStore:
@@ -176,39 +187,74 @@ class _CaptureStore:
         self.camps[computed.day] = list(computed.campaigns)
 
 
-def test_refresh_meta_range_bulk_rebuckets_and_upserts_each_day(monkeypatch):
+def _drow(cid="c1", name="Prospecting", spend="0", impressions="0", clicks="0",
+          orders=0, revenue=0.0):
+    """Riga GIORNALIERA Meta (già per-giorno nel fuso account)."""
+    return {
+        "campaign_id": cid, "campaign_name": name, "spend": spend,
+        "impressions": impressions, "clicks": clicks,
+        "actions": [{"action_type": "purchase", "value": orders}],
+        "action_values": [{"action_type": "purchase", "value": revenue}],
+    }
+
+
+def test_refresh_meta_range_aligned_uses_daily_1to1_no_hourly(monkeypatch):
+    # account tz == REPORT_TZ (Asia/Dubai): i giorni Meta mappano 1:1, pull GIORNALIERA,
+    # NESSUNA pull oraria, NESSUN re-bucketing.
     monkeypatch.setattr("config.settings.META_ACCESS_TOKEN", "x")
     monkeypatch.setattr("config.settings.META_AD_ACCOUNT_ID", "act_123")
     from src.report import refresh_meta_range
 
-    # Un acquisto a Dubai 12/08 ora 01 -> Rome 11/08 ; e uno a Dubai 12/08 ora 14 -> Rome 12/08
-    hourly = [
-        _hrow("2026-08-12", 1, spend="5", clicks="3", orders=1, revenue=130.0),
-        _hrow("2026-08-12", 14, spend="7", clicks="4", orders=2, revenue=260.0),
-    ]
-    meta = _FakeMeta(hourly)
+    daily = {
+        "2026-08-11": [_drow(spend="5", clicks="3", orders=1, revenue=130.0)],
+        "2026-08-12": [_drow(spend="7", clicks="4", orders=2, revenue=260.0)],
+    }
+    meta = _FakeMeta(account_tz="Asia/Dubai", daily_by_day=daily)
     store = _CaptureStore()
     result = refresh_meta_range("2026-08-11", "2026-08-12", meta=meta, store=store)
 
-    # una sola pull oraria bulk, con ±1 giorno account attorno all'intervallo
-    assert meta.hourly_calls == [("2026-08-10", "2026-08-13")]
-    # entrambi i giorni di Roma sono stati scritti
-    assert set(store.daily.keys()) == {"2026-08-11", "2026-08-12"}
+    # ALLINEATO: nessuna pull oraria; una pull giornaliera per ciascun giorno dell'intervallo
+    assert meta.hourly_calls == []
+    assert meta.daily_calls == ["2026-08-11", "2026-08-12"]
     assert store.daily["2026-08-11"].spend == 5.0 and store.daily["2026-08-11"].orders == 1
     assert store.daily["2026-08-12"].spend == 7.0 and store.daily["2026-08-12"].orders == 2
-    # riepilogo: modalità hourly→Rome per ogni giorno
     modes = {day: mode for (day, spend, orders, mode) in result}
-    assert modes == {"2026-08-11": "hourly→Rome", "2026-08-12": "hourly→Rome"}
+    assert modes == {"2026-08-11": "daily 1:1", "2026-08-12": "daily 1:1"}
 
 
-def test_refresh_meta_range_day_with_no_data_writes_zero_row(monkeypatch):
+def test_refresh_meta_range_aligned_day_with_no_data_writes_zero_row(monkeypatch):
     monkeypatch.setattr("config.settings.META_ACCESS_TOKEN", "x")
     monkeypatch.setattr("config.settings.META_AD_ACCOUNT_ID", "act_123")
     from src.report import refresh_meta_range
 
-    # dati solo per Rome 08-12: il 08-11 deve essere sovrascritto a zero (nessuna ora)
-    hourly = [_hrow("2026-08-12", 14, spend="7", orders=2, revenue=260.0)]
+    # dati solo per 08-12: il 08-11 (nessuna riga giornaliera) deve essere scritto a zero.
+    daily = {"2026-08-12": [_drow(spend="7", orders=2, revenue=260.0)]}
     store = _CaptureStore()
-    refresh_meta_range("2026-08-11", "2026-08-12", meta=_FakeMeta(hourly), store=store)
+    meta = _FakeMeta(account_tz="Asia/Dubai", daily_by_day=daily)
+    refresh_meta_range("2026-08-11", "2026-08-12", meta=meta, store=store)
     assert store.daily["2026-08-11"].spend == 0.0 and store.daily["2026-08-11"].orders == 0
     assert store.daily["2026-08-12"].spend == 7.0
+
+
+def test_refresh_meta_range_unaligned_rebuckets_hourly(monkeypatch):
+    # account tz != REPORT_TZ (es. account UTC, report Dubai): resta il percorso ORARIO→report-tz.
+    monkeypatch.setattr("config.settings.META_ACCESS_TOKEN", "x")
+    monkeypatch.setattr("config.settings.META_AD_ACCOUNT_ID", "act_123")
+    from src.report import refresh_meta_range
+
+    # account UTC: Dubai = UTC+4. Un acquisto UTC 12/08 ora 21 -> Dubai 13/08 01:00 -> giorno 08-13.
+    hourly = [
+        _hrow("2026-08-12", 21, spend="5", clicks="3", orders=1, revenue=130.0),   # -> 08-13
+        _hrow("2026-08-12", 10, spend="7", clicks="4", orders=2, revenue=260.0),   # UTC10->Dubai14 08-12
+    ]
+    meta = _FakeMeta(hourly=hourly, account_tz="UTC")
+    store = _CaptureStore()
+    result = refresh_meta_range("2026-08-12", "2026-08-13", meta=meta, store=store)
+
+    # NON allineato: pull oraria bulk (±1 giorno account), nessuna pull giornaliera
+    assert meta.hourly_calls == [("2026-08-11", "2026-08-14")]
+    assert meta.daily_calls == []
+    assert store.daily["2026-08-12"].spend == 7.0 and store.daily["2026-08-12"].orders == 2
+    assert store.daily["2026-08-13"].spend == 5.0 and store.daily["2026-08-13"].orders == 1
+    modes = {day: mode for (day, spend, orders, mode) in result}
+    assert modes == {"2026-08-12": "hourly→report-tz", "2026-08-13": "hourly→report-tz"}

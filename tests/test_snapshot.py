@@ -109,9 +109,10 @@ def test_snapshot_platform_lines_and_provisional_flag():
 def test_build_today_snapshot_wiring(monkeypatch):
     m = _two_gold_signet_day()
     monkeypatch.setattr("src.report._gather_day", lambda window, persist: _gathered(m))
-    now = pytz.timezone("Europe/Rome").localize(datetime(2026, 8, 19, 14, 30))
+    # now nel fuso dei report (Asia/Dubai): l'header mostra l'ora e il label REPORT_TZ.
+    now = pytz.timezone("Asia/Dubai").localize(datetime(2026, 8, 19, 14, 30))
     text = build_today_snapshot(now=now)
-    assert "Today so far — 2026-08-19 14:30 Rome" in text
+    assert "Today so far — 2026-08-19 14:30 Dubai" in text
     assert "today's ad attribution is provisional" in text
     # break-even per store dai propri numeri (own AOV/COGS)
     assert "_(own day)_" in text

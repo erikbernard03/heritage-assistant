@@ -76,7 +76,18 @@ STRIPE_API_KEY = os.getenv("STRIPE_API_KEY", "")
 # Override via env SHOPIFY_GATEWAY_SURCHARGE_PCT.
 SHOPIFY_GATEWAY_SURCHARGE_PCT = float(os.getenv("SHOPIFY_GATEWAY_SURCHARGE_PCT", "0.0"))
 
-TIMEZONE = os.getenv("TIMEZONE", "Europe/Rome")
+# ---------------------------------------------------------------------------
+# Fuso orario dei REPORT (il "giorno" del business: mezzanotte-mezzanotte di questo fuso).
+# Entrambi gli store Shopify e l'ad account Meta sono su Asia/Dubai (UTC+4, NO DST).
+# Override via env REPORT_TZ. TUTTA la logica "giorno" (finestre ordini, sessioni, refund,
+# store_daily, sales_by_hour/country/source, product_units, Stripe, aggregati periodo/
+# settimana, /today /yesterday /report*, filtri dashboard, lookup FIXED_COSTS_SCHEDULE,
+# risoluzione schedule COGS/spedizione) usa QUESTO fuso.
+# ---------------------------------------------------------------------------
+REPORT_TZ = os.getenv("REPORT_TZ", "Asia/Dubai")
+# Alias retro-compatibile: molto codice storico legge settings.TIMEZONE. Punta a REPORT_TZ
+# così il cambio di fuso è governato da UN solo parametro.
+TIMEZONE = REPORT_TZ
 
 # ---- Dashboard web (Streamlit, SOLA LETTURA) ----
 # Password d'accesso: se vuota, la dashboard NON è accessibile (blocca tutto).

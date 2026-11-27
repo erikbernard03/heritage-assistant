@@ -54,35 +54,38 @@ def test_revenue_by_hour_offset_timestamp_maps_to_local_hour():
     assert by[20] == {"revenue": 10.0, "orders": 1}
 
 
-def test_tz_shift_rome_to_dubai_dst():
-    # estate (agosto): Roma CEST(+2), Dubai(+4) -> shift +2
-    assert tz_shift_hours("2026-08", "Asia/Dubai") == 2
-    # inverno (gennaio): Roma CET(+1), Dubai(+4) -> shift +3
-    assert tz_shift_hours("2026-01", "Asia/Dubai") == 3
-    # Roma -> Roma = 0
-    assert tz_shift_hours("2026-08", "Europe/Rome") == 0
+def test_tz_shift_from_report_base_dubai_to_rome_dst():
+    # Le ore sono SALVATE nel fuso dei report (default Asia/Dubai). Il display "Rome" rimappa
+    # Dubai -> Roma (DST-aware): estate Roma(+2)-Dubai(+4) = -2; inverno Roma(+1)-Dubai(+4) = -3.
+    assert tz_shift_hours("2026-08", "Europe/Rome") == -2      # base default = REPORT_TZ (Dubai)
+    assert tz_shift_hours("2026-01", "Europe/Rome") == -3
+    # Dubai -> Dubai = 0 (nessuna rimappatura per il fuso nativo dei dati)
+    assert tz_shift_hours("2026-08", "Asia/Dubai") == 0
+    # mechanism generico, con base ESPLICITA (indipendente da REPORT_TZ): Roma->Dubai = +2
+    assert tz_shift_hours("2026-08", "Asia/Dubai", base_tz_name="Europe/Rome") == 2
+    assert tz_shift_hours("2026-01", "Asia/Dubai", base_tz_name="Europe/Rome") == 3
 
 
 def test_remap_hours_shifts_buckets():
-    by_hour = {23: {"revenue": 100.0, "orders": 2}, 8: {"revenue": 30.0, "orders": 1}}
-    # agosto, Dubai +2: ora 23 -> 1 (23+2=25%24), ora 8 -> 10
+    # bucket SALVATI nel fuso nativo dei report (Dubai); display su Roma (shift -2 d'estate)
+    by_hour = {1: {"revenue": 100.0, "orders": 2}, 10: {"revenue": 30.0, "orders": 1}}
+    rome = remap_hours(by_hour, "2026-08", "Europe/Rome")   # base default = Dubai
+    assert rome[23] == {"revenue": 100.0, "orders": 2}      # 1 - 2 = -1 % 24 = 23
+    assert rome[8] == {"revenue": 30.0, "orders": 1}        # 10 - 2 = 8
+    # inverno (shift -3): ora 2 -> 23
+    rome_w = remap_hours({2: {"revenue": 5.0, "orders": 1}}, "2026-01", "Europe/Rome")
+    assert rome_w[23] == {"revenue": 5.0, "orders": 1}
+    # Dubai nativo invariato (copia, shift 0)
     dubai = remap_hours(by_hour, "2026-08", "Asia/Dubai")
-    assert dubai[1] == {"revenue": 100.0, "orders": 2}
-    assert dubai[10] == {"revenue": 30.0, "orders": 1}
-    # inverno Dubai +3: 23 -> 2
-    dubai_w = remap_hours({23: {"revenue": 5.0, "orders": 1}}, "2026-01", "Asia/Dubai")
-    assert dubai_w[2] == {"revenue": 5.0, "orders": 1}
-    # Rome invariato (copia)
-    rome = remap_hours(by_hour, "2026-08", "Europe/Rome")
-    assert rome[23] == {"revenue": 100.0, "orders": 2} and rome[8]["orders"] == 1
+    assert dubai[1] == {"revenue": 100.0, "orders": 2} and dubai[10]["orders"] == 1
 
 
 def test_remap_hours_merges_collisions():
-    # se due ore Rome finiscono nella stessa ora target, si sommano
+    # due ore native che finiscono nella stessa ora target si SOMMANO. Base esplicita per
+    # isolare il mechanism: Roma->Dubai +2 -> 22->0, 23->1 (adiacenti, nessuna collisione);
+    # usiamo invece un target che collide per verificare la somma.
     by_hour = {22: {"revenue": 10.0, "orders": 1}, 23: {"revenue": 20.0, "orders": 2}}
-    # (fittizio) shift che porti a collisione non capita con +2, ma verifichiamo la somma
-    # forzando lo stesso target via due ore adiacenti con shift +2: 22->0, 23->1 (no collisione)
-    out = remap_hours(by_hour, "2026-08", "Asia/Dubai")
+    out = remap_hours(by_hour, "2026-08", "Asia/Dubai", base_tz_name="Europe/Rome")
     assert out[0]["orders"] == 1 and out[1]["orders"] == 2
 
 

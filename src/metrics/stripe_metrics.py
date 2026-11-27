@@ -76,7 +76,7 @@ def daily_from_balance_transactions(
     transazioni ; refund = Σ |importo refund| ; net = gross − fee − refund. Ogni altro tipo
     (payout/transfer/topup/stripe_fee/adjustment...) è IGNORATO.
     """
-    tz = pytz.timezone(tz_name or settings.TIMEZONE)
+    tz = pytz.timezone(tz_name or settings.REPORT_TZ)
     out: dict[str, dict] = {}
     for t in txns:
         if t.get("created") is None:

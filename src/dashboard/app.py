@@ -748,7 +748,10 @@ def _render_google_monthly(google_by_month: dict) -> None:
     if not google_by_month:
         return
     st.subheader("Google Ads — per month (account level)")
-    st.caption("Google is account-level only (Triple Whale) — no per-campaign breakdown.")
+    st.caption("Google is account-level only (Triple Whale) — no per-campaign breakdown. "
+               "⏰ Google/TikTok come from Triple Whale at account level and cannot be "
+               "re-bucketed hourly, so their **days follow the Google account timezone "
+               "(Hong Kong)**, not the report timezone (Dubai).")
     from src.dashboard.monthly import month_label
 
     def _conv(g):
@@ -897,7 +900,7 @@ def _render_weekday_profit(months: list[dict]) -> None:
 
 
 def _render_sales_by_hour(sales_hour_by_month: dict) -> None:
-    """Best/worst hour: revenue (e ordini) per ORA del giorno (Europe/Rome), per mese."""
+    """Best/worst hour: revenue (e ordini) per ORA del giorno (fuso dei report), per mese."""
     import altair as alt
 
     from src.dashboard.monthly import month_label
@@ -908,13 +911,18 @@ def _render_sales_by_hour(sales_hour_by_month: dict) -> None:
     if not sales_hour_by_month:
         st.caption("No hourly data yet — run /backfill after applying migration 011.")
         return
-    # Toggle fuso SOLO per la visualizzazione (i dati restano salvati in Europe/Rome).
-    # La scelta è persistita in session_state (key) e vale per TUTTI i mesi insieme.
-    tz_label = st.radio("Timezone", ["Rome", "Dubai"], horizontal=True, key="hour_tz")
-    tz_name = {"Rome": "Europe/Rome", "Dubai": "Asia/Dubai"}[tz_label]
-    st.caption(f"Orders by hour of day (**{tz_label}**, remapped from stored Rome buckets). "
-               "Best/worst = most/fewest orders in that hour across the month; revenue in "
-               "the tooltip.")
+    # Le ore sono SALVATE nel fuso dei report (settings.REPORT_TZ, default Asia/Dubai).
+    # Toggle fuso SOLO per la visualizzazione: default = fuso dei report (Dubai, shift 0),
+    # opzione "Rome" DST-aware. La scelta è persistita in session_state (vale per tutti i mesi).
+    _report_tz = settings.REPORT_TZ
+    _report_label = _report_tz.split("/")[-1]            # es. "Dubai"
+    _options = [_report_label] + (["Rome"] if _report_tz != "Europe/Rome" else [])
+    tz_label = st.radio("Timezone", _options, horizontal=True, key="hour_tz")
+    tz_name = {"Rome": "Europe/Rome", _report_label: _report_tz}[tz_label]
+    st.caption(f"Orders by hour of day (**{tz_label}**, stored in {_report_label} buckets"
+               + ("" if tz_label == _report_label else ", DST-aware remap")
+               + "). Best/worst = most/fewest orders in that hour across the month; revenue "
+               "in the tooltip.")
     for month in sorted(sales_hour_by_month, reverse=True):
         by_hour = remap_hours(sales_hour_by_month[month], month, tz_name)
         present = {h: by_hour.get(h, {"revenue": 0.0, "orders": 0}) for h in range(24)}

@@ -341,8 +341,8 @@ class ShopifyConnector:
         sessioni totali) per combaciare col dashboard. None se non disponibile
         (incl. scope read_reports mancante).
 
-        NB: ShopifyQL usa il fuso orario del negozio (qui Europe/Rome), quindi il
-        giorno combacia con quello del dashboard.
+        NB: ShopifyQL usa il fuso orario del NEGOZIO (entrambi gli store sono su Asia/Dubai,
+        = settings.REPORT_TZ), quindi il giorno `day` combacia con quello dei report/dashboard.
         """
         ql = (
             "FROM sessions "
