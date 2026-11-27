@@ -123,70 +123,115 @@ bracelets:
 # =====================================================================================
 cogs_schedule:
   - effective_from: "2026-11-01"
+    # Costi aggiornati da "Heritage_Ring_Product_Costs_2.xlsx" (27/11/2026), in vigore dal 2026-11-01.
     # Regole a livello di VARIANTE (valutate PRIMA di tutto: vincono su exact-title/handle/
-    # famiglia). Un line item signet la cui variant_title contiene "diamonds" (es.
-    # "4.5 / Engraved + Diamonds") = 12.92. `variant_contains` è case-insensitive; `keywords`
-    # devono essere TUTTE nei token di handle+titolo del prodotto.
+    # famiglia). `variant_contains` è case-insensitive; `keywords` devono essere TUTTE nei
+    # token di handle+titolo del prodotto. La prima che combacia vince.
     variant_rules:
       - keywords: [signet]
-        variant_contains: diamonds
+        variant_contains: diamonds        # "Engraved + Diamonds" (invariato)
         cogs: 12.92
+      - keywords: [onyx, crown, necklace]
+        variant_contains: white           # Onyx Crown Necklace White Gold
+        cogs: 1.70841
+      - keywords: [onyx, crown, necklace]
+        variant_contains: gold            # Onyx Crown Necklace Yellow Gold
+        cogs: 2.73141
     title_rules:
       - keywords: [personalized, coat, arms, necklace]   # Coat of Arms Necklace
-        cogs: 8.27
+        cogs: 8.47
       - keywords: [personalized, coat, arms, bracelet]   # Coat of Arms Bracelet
-        cogs: 8.27
+        cogs: 8.47
       - keywords: [personalized, sterling, signet]       # Sterling Silver Signet (varianti)
-        cogs: 49.03
+        cogs: 45.51
       - keywords: [square, signet]                       # Square signets (PRIMA del generico)
-        cogs: 8.62
+        cogs: 7.93
       - keywords: [personalized, signet]                 # Round personalized signets (varianti)
         cogs: 11.46
       - keywords: [ring, size, adjuster]                 # Ring Size Adjuster Kit
         cogs: 1.72
     custom_products:
-      personalized-sterling-silver-signet-ring: 49.03
+      personalized-sterling-silver-signet-ring: 45.51
       personalized-wooden-ring-box: 2.82
     exact_titles:
       # Signets personalizzati (round / square / sterling) — vincono sulle famiglie
       "Personalized Gold Plated Signet Ring": 11.46
       "Personalized White Gold Plated Signet Ring": 11.46
       "Personalized Silver Plated Signet Ring": 11.46
-      "Personalized Sterling Silver Signet Ring": 49.03
-      "Personalized Gold Plated Square Signet Ring": 8.62
-      "Personalized White Gold Plated Square Signet Ring": 8.62
+      "Personalized Sterling Silver Signet Ring": 45.51
+      "Personalized Gold Plated Square Signet Ring": 7.93
+      "Personalized White Gold Plated Square Signet Ring": 7.93
       # Box / organizer / cufflinks
       "Personalized Wooden Ring Box": 2.82
       "Matte Dark Brown Jewelry Organizer": 2.82
       "Personalized Cufflinks": 14.11
       # Coat of Arms
-      "Personalized Coat of Arms Bracelet": 8.27
-      "Personalized Coat of Arms Necklace": 8.27
-      # NB: "Engraved + Diamonds" NON è un prodotto ma una VARIANTE -> vedi variant_rules (12.92).
-      # Black Onyx Signet Ring — deve vincere sulle famiglie signet
-      "Black Onyx Signet Ring": 2.97
-      # Stone signet rings — $2.95
-      "Carnelian Signet Ring": 2.95
-      "Lapis Signet Ring": 2.95
-      "Lapis Lazuli Signet Ring": 2.95
-      "Tiger's Eye Signet Ring": 2.95
-      "Tiger's Eye Square Signet Ring": 2.95
-      "Green Stone Signet Ring": 2.95
-      "Malachite Signet Ring": 2.95
-      # Oval / minimal / diamond-inset — $3.45
-      "Oval Onyx Pinky Ring": 3.45
-      "Minimal Oval Signet Ring": 3.45
+      "Personalized Coat of Arms Bracelet": 8.47
+      "Personalized Coat of Arms Necklace": 8.47
+      # Stone signet rings — $3.20 (vincono sulle famiglie signet)
+      "Black Onyx Signet Ring": 3.20
+      "Carnelian Signet Ring": 3.20
+      "Lapis Signet Ring": 3.20
+      "Lapis Lazuli Signet Ring": 3.20
+      "Tiger's Eye Signet Ring": 3.20
+      "Tiger's Eye Square Signet Ring": 3.20
+      "Green Stone Signet Ring": 3.20
+      "Malachite Signet Ring": 3.20
+      "Turquoise Blue Signet Ring": 3.20
+      "Black Stone Square Signet Ring": 3.20
+      # Pinky / oval / minimal / diamond-inset / cross texture
+      "Oval Onyx Pinky Ring": 3.17
+      "Oval Carnelian Pinky Ring": 3.17
+      "Minimal Oval Signet Ring": 3.53
       "Diamond Inset Ring": 3.45
-      # Cross texture — $3.53
       "Cross Texture Ring": 3.53
-      # Bracelets (non-PRE-ORDER) — $2.58
+      # Bead / pearl / edge / classic bracelets
       "Fleur-de-Lis Bracelet": 2.58
       "Cable Bracelet": 2.58
+      "\"FAITH\" Black Onyx Pearls": 3.17
+      "\"FAITH\" Tiger Eye Pearls": 3.17
+      "Black Onyx Bead Bracelet": 3.17
+      "Tiger Eye Bead Bracelet": 3.17
+      "Marble Bead Bracelet": 2.58
+      "Turquoise Bead Bracelet": 1.09461
+      "White Edge Bracelet": 2.15
+      "Blue Edge Bracelet": 2.1483
       # Size adjuster — $1.72
       "Ring Size Adjuster Kit": 1.72
-      # FREE GIFT bracelets (offerta "2 free bracelets", dal 2026-10-20). Costo REALE da stock
-      # order HyperSKU 11/11/2026 = prezzo fabbrica Danna x1.1 (markup HyperSKU):
-      # rope steel 0.90 / rope gold 1.40 / cuban steel 1.00 / cuban gold 1.50.
+      # Ex PRE-ORDER: titolo attuale + titolo "(PRE-ORDER)" degli ordini storici
+      "Fleur-de-Lis Signet Ring": 3.44
+      "Fleur-de-Lis Signet Ring (PRE-ORDER)": 3.44
+      "Tutto Passa Signet Ring": 3.44
+      "Tutto Passa Signet Ring (PRE-ORDER)": 3.44
+      "Anchor Signet Ring": 3.44
+      "Anchor Signet Ring (PRE-ORDER)": 3.44
+      "Dolce Vita Signet Ring": 3.44
+      "Dolce Vita Signet Ring (PRE-ORDER)": 3.44
+      "Compass Necklace": 2.90
+      "Compass Necklace (PRE-ORDER)": 2.90
+      "Hammered Cross Necklace": 2.89509
+      "Hammered Cross Necklace (PRE-ORDER)": 2.89509
+      "Turquoise Signet Necklace": 2.43474
+      "Turquoise Signet Necklace (PRE-ORDER)": 2.43474
+      "Turquoise Signet Necklace White Gold": 2.43474
+      "Turquoise Signet Necklace Yellow Gold": 2.43474
+      "Onyx Crown Necklace White Gold": 1.70841
+      "Onyx Crown Necklace Yellow Gold": 2.73141
+      "Black Shackle Bracelet": 2.38359
+      "Black Shackle Bracelet (PRE-ORDER)": 2.38359
+      "Black Cord Cuff": 2.43474
+      "Black Cord Cuff (PRE-ORDER)": 2.43474
+      "Fleur-de-Lis Tile Bracelet": 7.76457
+      "Fleur-de-Lis Tile Bracelet (PRE-ORDER)": 7.76457
+      "Gold Hook Bracelet": 2.53704
+      "Gold Hook Bracelet (PRE-ORDER)": 2.53704
+      "Navy Mariner Bracelet": 2.59842
+      "Navy Mariner Bracelet (PRE-ORDER)": 2.59842
+      "Regatta Bracelet": 2.43474
+      "Regatta Bracelet (PRE-ORDER)": 2.43474
+      "Navy Leather Cuff": 3.40659
+      "Navy Leather Cuff (PRE-ORDER)": 3.40659
+      # FREE GIFT bracelets (offerta "2 free bracelets", dal 2026-10-20). Costo REALE.
       # Titoli line item (pre-rinomina) + titoli prodotto attuali.
       "Rope Bracelet": 1.54
       "Gold Rope Bracelet": 1.54
@@ -197,24 +242,31 @@ cogs_schedule:
       "White Gold Cuban Bracelet": 1.10
       "Silver Cuban Bracelet": 1.10
     classic_rings:
-      carnelian-signet-ring: 2.95
-      green-stone-signet-ring: 2.95
-      lapis-lazuli-signet-ring: 2.95
-      tiger-s-eye-signet-ring: 2.95
-      tiger-s-eye-signet-ring-copy: 2.95     # Tiger's Eye Square Signet Ring
-      black-onyx-signet-ring: 2.97
+      carnelian-signet-ring: 3.20
+      green-stone-signet-ring: 3.20
+      lapis-lazuli-signet-ring: 3.20
+      tiger-s-eye-signet-ring: 3.20
+      tiger-s-eye-signet-ring-copy: 3.20     # Tiger's Eye Square Signet Ring
+      black-onyx-signet-ring: 3.20
       diamond-inset-ring: 3.45
-      minimal-oval-signet-ring: 3.45
-      oval-pinky-ring: 3.45                   # Oval Onyx Pinky Ring
+      minimal-oval-signet-ring: 3.53
+      oval-pinky-ring: 3.17                   # Oval Onyx Pinky Ring
       cross-texture-ring: 3.53
-      turquoise-blue-signet-ring: 2.95        # stone ring
-      black-stone-square-signet-ring: 2.95    # stone ring (NON square signet $8.62)
-      oval-carnelian-pinky-ring: 3.45
-      # bead / pearl / edge bracelets restano $3.00 (invariati)
+      turquoise-blue-signet-ring: 3.20
+      black-stone-square-signet-ring: 3.20    # stone ring (NON square signet)
+      oval-carnelian-pinky-ring: 3.17
     bracelets:
       cable-bracelet: 2.58
       fleur-de-lis-bracelet-1: 2.58
-      # NON toccati (restano $3): i bead/pearl/edge bracelets
+      faith-black-onyx-pearls: 3.17
+      faith-tiger-eye-pearls: 3.17
+      black-onyx-bead-bracelet: 3.17
+      tiger-eye-bead-bracelet: 3.17
+      marble-bead-bracelet: 2.58
+      turquoise-bead-bracelet: 1.09461
+      white-edge-bracelet: 2.15
+      blue-edge-bracelet: 2.1483
+      # carnelian-bead-bracelet: non nel file costi -> resta $3 (base)
 
 # =====================================================================================
 # SPEDIZIONE DATATA — prima del 2026-11-01: flat $7/ordine (INVARIATO). Dal 2026-11-01:
