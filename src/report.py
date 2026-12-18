@@ -1139,7 +1139,7 @@ def _persist_product_units(store, metrics: DailyMetrics, store_label: str = "com
 def _fx_for_store(store_label: str) -> float:
     """
     Tasso valuta-base-store → USD per le aggregazioni per-store (country/hour/source), così
-    anche i breakdown passano dall'helper order_revenue_usd con l'fx giusto (revenue netto tasse
+    anche i breakdown passano dall'helper order_revenue_usd con l'fx giusto (revenue tasse incluse
     in USD). .com = USD (1.0); .co = settings.SHOPIFY_STORE_2_CURRENCY_TO_USD (come il connettore).
     """
     return settings.SHOPIFY_STORE_2_CURRENCY_TO_USD if store_label == "co" else 1.0

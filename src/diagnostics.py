@@ -673,7 +673,7 @@ def summarize_orders(orders: list[dict]) -> dict:
     current = sum(_current(o) for o in active)
     # Tasse ATTUALI (nette dei rimborsi) e revenue del REPORT = current_total_price − tasse attuali.
     current_tax = sum(_order_current_tax(o) for o in active)
-    report_revenue = current - current_tax
+    report_revenue = current
     refunded_orders = [
         o for o in active
         if (_f(o.get("total_price")) - _current(o) > 0.005)
@@ -722,7 +722,7 @@ def day_audit(day: str) -> str:
     )
     out.append(f"Σ current_total_tax (tax, net of refunds): ${s['current_tax']:,.2f}")
     out.append(
-        f"⇒ REPORT revenue (current − tax, **tax excluded**): ${s['report_revenue']:,.2f}"
+        f"⇒ REPORT revenue (current, **tax included**): ${s['report_revenue']:,.2f}"
     )
     out.append(f"Σ subtotal_price (product only, post-discount, excl tax+ship): ${s['subtotal']:,.2f}")
     out.append(f"Σ total_tax (gross VAT, pre-refund): ${s['tax']:,.2f}")

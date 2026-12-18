@@ -121,8 +121,8 @@ def test_cancelled_orders_excluded():
     assert m.revenue == 0.0
 
 
-def test_tax_excluded_shipping_kept_in_net_profit():
-    """Le TASSE sono ESCLUSE da revenue; la spedizione del cliente RESTA in revenue."""
+def test_tax_and_shipping_included_in_revenue():
+    """Dal 18/12/2026 le TASSE sono DENTRO revenue (come la spedizione del cliente)."""
     handle_map = {222: "carnelian-signet-ring"}
     # current_total_price 60 = prodotto 50 + IVA 6 + spedizione 4; tassa = 6
     order = {
@@ -133,14 +133,12 @@ def test_tax_excluded_shipping_kept_in_net_profit():
     }
     m = compute_daily_metrics("2026-05-29", [order], handle_map, resolver=RESOLVER)
 
-    # revenue = current_total_price − current_total_tax = 60 − 6 = 54 (tasse ESCLUSE, ship dentro)
-    assert m.revenue == 54.0
-    # fee 7.5% sulla revenue NETTA tasse; net = 54 − 3(COGS) − 7(ship cost) − 4.05(fee) = 39.95
-    assert round(m.payment_fees, 2) == 4.05
-    assert round(m.net_profit_operativo, 2) == 39.95
-    # tasse tracciate a parte (NON in revenue); product_revenue = revenue − spedizione
+    # revenue = current_total_price = 60 (tasse e spedizione dentro)
+    assert m.revenue == 60.0
+    # fee 7.5% su 60 = 4.50; net = 60 − 3(COGS) − 7(ship cost) − 4.50(fee) = 45.50
+    assert round(m.payment_fees, 2) == 4.50
+    assert round(m.net_profit_operativo, 2) == 45.50
     assert m.tax_collected == 6.0
-    assert round(m.product_revenue + m.shipping_collected, 2) == 54.0
     assert round(m.product_revenue, 2) == 50.0
 
 

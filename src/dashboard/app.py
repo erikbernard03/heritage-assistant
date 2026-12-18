@@ -980,33 +980,29 @@ def _render_stripe_money(monthly: dict) -> None:
         return
 
     # 1) Riconciliazione: Shopify revenue vs Stripe gross vs Stripe net vs payout.
-    #    Revenue ora ESCLUDE le tasse, ma lo Stripe gross INCLUDE le tasse pagate dal cliente:
-    #    quindi il confronto corretto è Stripe gross vs (revenue + tasse incassate). La colonna
-    #    "Tax collected" rende visibile la quota tasse e "Rev+tax" ricostruisce il lordo-tasse.
+    #    Dal 18/12/2026 la revenue INCLUDE le tasse, come lo Stripe gross: confronto diretto.
+    #    "Tax collected" resta come colonna informativa.
     st.markdown("**Reconciliation — Shopify vs Stripe vs payouts**")
     rec_rows = []
     for mn in sorted(set(rev_by_month) | set(stripe_m), reverse=True):
         s = stripe_m.get(mn, {})
         rev = rev_by_month.get(mn, 0.0)
         tax = float(tax_by_month.get(mn, 0.0) or 0.0)
-        # diff calcolata su (revenue + tasse) perché lo Stripe gross include le tasse.
-        rc = reconciliation_row(rev + tax, s.get("gross", 0.0),
+        rc = reconciliation_row(rev, s.get("gross", 0.0),
                                 s.get("net", 0.0), payouts_m.get(mn, 0.0))
         rec_rows.append({
             "Month": month_label(mn),
             "Shopify rev": round(rev, 2),
             "Tax collected": round(tax, 2),
-            "Rev+tax": round(rev + tax, 2),
             "Stripe gross": round(rc["stripe_gross"], 2),
             "Stripe net": round(rc["stripe_net"], 2),
             "Payouts": round(rc["payouts"], 2),
-            "Gross−(Rev+tax)": round(rc["diff"], 2),
+            "Gross−Rev": round(rc["diff"], 2),
             "Diff %": (round(rc["diff_pct"], 1) if rc["diff_pct"] is not None else None),
         })
     st.dataframe(pd.DataFrame(rec_rows), hide_index=True, use_container_width=True)
-    st.caption("**Revenue excludes tax** (tax is owed to the government, never ours); **shipping "
-               "stays in revenue**. Stripe gross still includes the tax the customer paid, so the "
-               "match is **Stripe gross vs Rev+tax** (not vs revenue). Stripe gross < Rev+tax is "
+    st.caption("**Revenue includes tax and shipping** (same as Stripe gross), so the match is "
+               "**Stripe gross vs revenue**. Stripe gross < revenue is "
                "expected (PayPal share doesn't flow through Stripe). Payouts can differ from net "
                "by timing (money arrives days later). **Note:** heritagering.co uses **Shopify "
                "Payments** (not our Stripe), so .co revenue never appears in this Stripe "
