@@ -99,6 +99,17 @@ class SupabaseStore:
         """Upsert della riga giornaliera (chiave = day)."""
         self.client.table("daily_metrics").upsert(metrics.as_db_row()).execute()
 
+    def update_daily_metrics_ads_profit(self, day: str, ads_spend: float,
+                                        net_profit_operativo: float,
+                                        net_profit_netto: float) -> None:
+        """Aggiorna SOLO ads_spend + net profit della riga daily_metrics del giorno (dopo un
+        refresh Meta/Google: revenue/COGS/spedizione/fee/costi fissi restano invariati)."""
+        self.client.table("daily_metrics").update({
+            "ads_spend": round(float(ads_spend), 2),
+            "net_profit_operativo": round(float(net_profit_operativo), 2),
+            "net_profit_netto": round(float(net_profit_netto), 2),
+        }).eq("day", day).execute()
+
     # -------------------------------------------------- product units (Fase 5)
     def upsert_product_units(self, day: str, units_by_key: dict[str, int],
                              store: str = "com") -> int:
@@ -210,6 +221,15 @@ class SupabaseStore:
             **({"store_sessions": int(metrics.store_sessions)}
                if metrics.store_sessions is not None else {}),
         }).execute()
+
+    def update_store_daily_ads_profit(self, day: str, store: str, ads_spend: float,
+                                      net_profit_operativo: float) -> None:
+        """Aggiorna SOLO ads_spend + net_profit_operativo della riga store_daily (day, store)
+        dopo un refresh Meta/Google (store_daily non tiene i costi fissi -> solo operativo)."""
+        self.client.table("store_daily").update({
+            "ads_spend": round(float(ads_spend), 2),
+            "net_profit_operativo": round(float(net_profit_operativo), 2),
+        }).eq("day", day).eq("store", store).execute()
 
     def get_store_daily_range(self, start_day: str, end_day: str) -> list[dict]:
         """Righe store_daily nel range [start, end] (per la tabella 'Per store')."""

@@ -268,6 +268,82 @@ cogs_schedule:
       blue-edge-bracelet: 2.1483
       # carnelian-bead-bracelet: non nel file costi -> resta $3 (base)
 
+  # -----------------------------------------------------------------------------------
+  # In vigore dal 2026-12-01. Si FONDE sul periodo precedente (2026-11-01): i prodotti
+  # NON elencati qui mantengono il costo di novembre. `product_costs` (nuovo layer) ha
+  # priorità dopo le variant_rules e prima di exact_titles; il costo dipende dalla
+  # variante (white/silver/gold, altrimenti default). I giorni < 2026-12-01 NON cambiano.
+  # -----------------------------------------------------------------------------------
+  - effective_from: "2026-12-01"
+    variant_rules:
+      - keywords: [signet]
+        variant_contains: diamonds
+        cogs: 12.92
+    product_costs:
+      "Personalized Sterling Silver Signet Ring": {default: 39.00}
+      "Gold Cuban Bracelet": {default: 1.64}
+      "Gold Rope Bracelet": {default: 1.53}
+      "Silver Cuban Bracelet": {default: 1.09}
+      "Silver Rope Bracelet": {default: 0.98}
+      "Black Shackle Bracelet": {default: 3.23}
+      "Navy Mariner Bracelet": {default: 2.79}
+      "Gold Hook Bracelet": {default: 2.73}
+      "Regatta Bracelet": {default: 2.82}
+      "Fleur-de-Lis Tile Bracelet": {default: 8.35}
+      "Fleur-de-Lis Bracelet": {white: 3.26, gold: 3.81, default: 3.81}
+      "Cable Bracelet": {gold: 3.26, default: 2.56}
+      "Navy Leather Cuff": {default: 2.82}
+      "Black Cord Cuff": {default: 2.82}
+      "Figaro Chain Bracelet": {white: 2.82, gold: 2.01, default: 2.01}
+      "Pearl Cuban Bracelet": {white: 2.19, gold: 2.72, default: 2.72}
+      "Black Tennis Bracelet": {white: 9.34, gold: 10.22, default: 10.22}
+      "White Tennis Bracelet": {white: 9.34, gold: 10.22, default: 10.22}
+      "Compass Pendant": {white: 2.82, gold: 3.11, default: 3.11}
+      "Hammered Cross Pendant": {white: 2.82, gold: 3.11, default: 3.11}
+      "Turquoise Signet Pendant": {default: 2.82}
+      "Onyx Crown Pendant": {default: 2.82}
+      "Crucifix Pendant": {white: 2.10, gold: 3.06, default: 3.06}
+      "Onyx Signet Pendant": {white: 2.82, gold: 3.15, default: 3.15}
+      "Rune Ring Pendant": {white: 2.10, gold: 2.82, default: 2.82}
+      "Figaro Chain Necklace": {white: 2.82, gold: 2.62, default: 2.62}
+      "Cuban Chain Necklace": {white: 2.82, gold: 3.15, default: 3.15}
+      "Rope Chain Necklace": {white: 2.82, gold: 2.76, default: 2.76}
+      "Engraved Arrowhead Pendant": {default: 6.20}
+      "Fleur-de-Lis Pendant": {silver: 4.90, gold: 5.50, default: 5.50}
+      "Black Onyx Pendant": {default: 5.40}
+      "Classic Cross Pendant": {white: 2.45, gold: 3.10, default: 2.45}
+      "Malachite Pendant": {default: 5.70}
+      "Fish Hook Pendant": {default: 6.00}
+      "Two-Tone Signet Pendant": {default: 5.70}
+      "Hammered Frame Pendant": {white: 2.95, gold: 3.55, default: 3.55}
+      "Tiger Eye Pendant": {default: 5.70}
+      "Miraculous Medal Pendant": {default: 4.90}
+      "Engraved Sun Coin Pendant": {default: 5.95}
+      "Black Onyx Signet Ring": {default: 2.97}
+      "Carnelian Signet Ring": {default: 3.02}
+      "Malachite Signet Ring": {default: 3.21}
+      "Lapis Lazuli Signet Ring": {default: 3.02}
+      "Tiger's Eye Signet Ring": {default: 3.02}
+      "Turquoise Blue Signet Ring": {default: 3.02}
+      "Green Stone Signet Ring": {default: 3.02}
+      "Black Stone Square Signet Ring": {default: 3.02}
+      "Tiger's Eye Square Signet Ring": {default: 3.02}
+      "Oval Carnelian Pinky Ring": {default: 3.53}
+      "Oval Onyx Pinky Ring": {default: 3.53}
+      "Diamond Inset Ring": {default: 3.53}
+      "Minimal Oval Signet Ring": {default: 3.45}
+      "Cross Texture Ring": {default: 3.53}
+      "\"FAITH\" Black Onyx Pearls": {default: 2.76}
+      "\"FAITH\" Tiger Eye Pearls": {default: 2.76}
+      "Black Onyx Bead Bracelet": {default: 2.76}
+      "Tiger Eye Bead Bracelet": {default: 2.76}
+      "Turquoise Bead Bracelet": {default: 1.18}
+      "Marble Bead Bracelet": {default: 1.49}
+      "Anchor Signet Ring": {default: 3.44}
+      "Fleur-de-Lis Signet Ring": {default: 3.44}
+      "Tutto Passa Signet Ring": {default: 3.44}
+      "Dolce Vita Signet Ring": {default: 3.44}
+
 # =====================================================================================
 # SPEDIZIONE DATATA — prima del 2026-11-01: flat $7/ordine (INVARIATO). Dal 2026-11-01:
 # formula per-ordine = country_base (per paese di spedizione ISO) + piece_surcharge

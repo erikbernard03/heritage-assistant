@@ -587,6 +587,72 @@ def _meta_rows_for_rome_day(meta, day: str) -> list[dict]:
     return meta.get_daily_campaign_insights(day)
 
 
+def _stored_ads_spend_for_day(store, day: str) -> float:
+    """
+    Spesa ads TOTALE (USD) del giorno dai dati GIÀ salvati: meta_daily + google_daily +
+    tiktok_daily. Se un getter manca sullo store, quella piattaforma conta 0. Se un getter
+    SOLLEVA (es. errore DB), l'eccezione si propaga: il chiamante salta il giorno.
+    """
+    total = 0.0
+    for getter in ("get_meta_daily_for_day", "get_google_daily_for_day",
+                   "get_tiktok_daily_for_day"):
+        fn = getattr(store, getter, None)
+        if fn is None:
+            continue
+        row = fn(day)
+        total += float((row or {}).get("spend") or 0.0)
+    return total
+
+
+def _recompute_stored_profit_for_days(store, days) -> None:
+    """
+    Dopo /refresh_meta o /refresh_google: ricalcola ads_spend + net profit GIÀ SALVATI dai
+    dati-piattaforma aggiornati, SENZA toccare revenue/COGS/spedizione/fee/costi fissi.
+      - daily_metrics (combinato): ads_spend, net_profit_operativo, net_profit_netto;
+      - store_daily .com (tutta la spesa è .com): ads_spend, net_profit_operativo.
+    Best-effort e difensivo: uno store senza i metodi necessari resta intatto (no-op).
+    """
+    if not hasattr(store, "get_daily_metrics_for_day"):
+        return
+    for day in days:
+        try:
+            ads = _stored_ads_spend_for_day(store, day)
+        except Exception as exc:  # noqa: BLE001 — senza spesa leggibile niente ricalcolo
+            print(f"[recompute] ⚠️ spesa ads non leggibile per {day}: {exc}")
+            continue
+        try:
+            row = store.get_daily_metrics_for_day(day)
+        except Exception:  # noqa: BLE001
+            row = None
+        if row and hasattr(store, "update_daily_metrics_ads_profit"):
+            rev = float(row.get("revenue") or 0)
+            cogs = float(row.get("cogs_total") or 0)
+            ship = float(row.get("shipping_total") or 0)
+            fees = float(row.get("payment_fees") or 0)
+            fixed = float(row.get("fixed_cost_daily") or 0)
+            net_op = rev - cogs - ship - fees - ads
+            try:
+                store.update_daily_metrics_ads_profit(day, ads, net_op, net_op - fixed)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[recompute] ⚠️ update daily_metrics {day}: {exc}")
+        if hasattr(store, "get_store_daily_range") and hasattr(store, "update_store_daily_ads_profit"):
+            try:
+                rows = store.get_store_daily_range(day, day)
+                com = next((r for r in rows if (r.get("store") or "com") == "com"), None)
+            except Exception:  # noqa: BLE001
+                com = None
+            if com:
+                rev = float(com.get("revenue") or 0)
+                cogs = float(com.get("cogs_total") or 0)
+                ship = float(com.get("shipping_total") or 0)
+                fees = float(com.get("payment_fees") or 0)
+                try:
+                    store.update_store_daily_ads_profit(
+                        day, "com", ads, rev - cogs - ship - fees - ads)
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[recompute] ⚠️ update store_daily {day}: {exc}")
+
+
 def refresh_meta_range(
     start_iso: str, end_iso: str, max_days: int = 60, meta=None, store=None
 ) -> list[tuple]:
@@ -708,6 +774,9 @@ def refresh_meta_range(
                 out.append((day, round(spend, 2), orders, "per-day"))
         except Exception as exc:  # noqa: BLE001
             out.append((day, "ERR", str(exc)[:80], "-"))
+    # Ricalcola ads_spend + net profit salvati (daily_metrics + store_daily .com) coi
+    # nuovi dati Meta — revenue/COGS/fee/costi fissi restano invariati.
+    _recompute_stored_profit_for_days(store, days)
     return out
 
 
@@ -767,9 +836,11 @@ def refresh_google_range(
 
     store = store or SupabaseStore()
     out: list[tuple] = []
+    refreshed: list[str] = []
     cur = d0
     while cur <= d1:
         day = cur.isoformat()
+        refreshed.append(day)
         try:
             summary = _fetch_tw_summary(day, day)
             if summary is None:
@@ -780,6 +851,9 @@ def refresh_google_range(
         except Exception as exc:  # noqa: BLE001
             out.append((day, "ERR", str(exc)[:80], "kept"))
         cur += timedelta(days=1)
+    # Ricalcola ads_spend + net profit salvati (daily_metrics + store_daily .com) coi nuovi
+    # dati Google — revenue/COGS/fee/costi fissi restano invariati.
+    _recompute_stored_profit_for_days(store, refreshed)
     return out
 
 
@@ -1360,8 +1434,13 @@ def backfill_daily_metrics(
 ) -> list[tuple]:
     """
     Re-pull SHOPIFY e upsert daily_metrics per OGNI giorno in [start_iso, end_iso].
-    Riempe/sovrascrive le righe (revenue, ordini, COGS). Solo Shopify: gli ad-spend
-    NON vengono backfillati (net profit di quei giorni = solo Shopify).
+    Riempe/sovrascrive le righe (revenue, ordini, COGS).
+
+    AD SPEND: NON viene più azzerato. Per ogni giorno si legge la spesa GIÀ salvata
+    (meta_daily + google_daily + tiktok_daily) e la si assegna al .com (.co = 0), così il
+    net profit salvato (daily_metrics + store_daily) NON è gonfiato. Se la lettura della
+    spesa fallisce, il giorno NON riscrive daily_metrics né store_daily (per non azzerare
+    la spesa) e viene elencato nel riepilogo/avviso.
 
     COGS RICALCOLATO dalla config CORRENTE: il backfill costruisce un resolver NUOVO
     leggendo config/cogs.yaml da disco in questo istante (NON usa il singleton
@@ -1447,7 +1526,30 @@ def backfill_daily_metrics(
                     day_failed.append(f"{name} ({_short_err(exc)})")
                     print(f"[backfill] ⚠️ {name} FALLITO {w.day_str}: {exc}")
 
-            _guard("daily_metrics", lambda: store.upsert_daily_metrics(m))
+            # AD SPEND del giorno dai dati GIÀ salvati (meta+google+tiktok) -> tutto sul .com
+            # (.co = 0). Se la lettura fallisce, NON riscrivere daily_metrics né store_daily
+            # (per non azzerare la spesa salvata) e segnala il giorno nel riepilogo.
+            spend_ok = True
+            try:
+                ads_total = _stored_ads_spend_for_day(store, w.day_str)
+            except Exception as exc:  # noqa: BLE001
+                spend_ok = False
+                ads_total = 0.0
+                day_failed.append(f"ads_spend-read ({_short_err(exc)})")
+                print(f"[backfill] ⚠️ ads_spend read FALLITO {w.day_str}: {exc}")
+            if spend_ok and ads_total:
+                com_m = stores[0][3]                       # il .com è sempre il primo store
+                com_m.ads_spend = ads_total
+                com_m.net_profit_operativo = (
+                    com_m.revenue - com_m.cogs_total - com_m.shipping_total
+                    - com_m.payment_fees - com_m.ads_spend)
+                com_m.net_profit_netto = com_m.net_profit_operativo - com_m.fixed_cost_daily
+                m = combine_daily_metrics(w.day_str, [mm for (_l, _o, _h, mm) in stores])
+                if m.store_sessions and m.store_sessions > 0:
+                    m.store_cvr = m.num_orders / m.store_sessions
+
+            if spend_ok:
+                _guard("daily_metrics", lambda: store.upsert_daily_metrics(m))
             _guard("orders", lambda: store.upsert_orders(all_orders, merged_handle))
             _guard("line_items", lambda: store.upsert_line_items(m))
             for label, orders, _hh, mm in stores:
@@ -1460,8 +1562,9 @@ def backfill_daily_metrics(
                       _persist_sales_by_source(store, w.day_str, orders, store_label=label))
                 _note(f"refunds_daily/{label}",
                       _persist_refunds(store, w.day_str, orders, store_label=label))
-                _guard(f"store_daily/{label}",
-                       lambda mm=mm, label=label: store.upsert_store_daily(w.day_str, label, mm))
+                if spend_ok:
+                    _guard(f"store_daily/{label}",
+                           lambda mm=mm, label=label: store.upsert_store_daily(w.day_str, label, mm))
 
             cogs_per_order = (m.cogs_total / m.num_orders) if m.num_orders else 0.0
             out.append(

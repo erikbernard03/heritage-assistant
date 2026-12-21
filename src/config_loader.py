@@ -37,6 +37,19 @@ def _norm_title(value: str) -> str:
     return " ".join(value.split()).lower()
 
 
+def _norm_product_title(value: str) -> str:
+    """Titolo canonico per il match 'product_costs': minuscolo, apostrofi (dritti/curvi)
+    rimossi, spazi collassati, suffisso "(PRE-ORDER)" rimosso, e ultima parola "Necklace"
+    trattata come "Pendant" (i prodotti sono stati rinominati collana->pendente).
+    Applicato IDENTICAMENTE ai titoli del config e a quelli degli ordini."""
+    value = re.sub(r"['’]", "", value or "").lower()
+    value = value.replace("(pre-order)", " ")
+    words = " ".join(value.split()).split()
+    if words and words[-1] == "necklace":
+        words[-1] = "pendant"
+    return " ".join(words)
+
+
 def _to_date_str(order_date) -> Optional[str]:
     """Normalizza una data (str 'YYYY-MM-DD' o date/datetime) nei primi 10 char ISO, o None."""
     if order_date is None:
@@ -58,6 +71,15 @@ class _CogsPeriod:
         for sec in ("custom_products", "classic_rings", "bracelets"):
             for handle, cost in (sections.get(sec) or {}).items():
                 self.handle_to_cost[str(handle).strip().lower()] = float(cost)
+        # product_costs: {titolo_normalizzato: {white/silver/gold/default: costo}}. Costo scelto
+        # dalla variant_title (vedi match_product_cost). Priorità: dopo variant_rules, prima di
+        # exact_titles. Chiavi variante lowercase.
+        self.product_costs: dict[str, dict[str, float]] = {}
+        for ptitle, costs in (sections.get("product_costs") or {}).items():
+            if isinstance(costs, dict):
+                self.product_costs[_norm_product_title(ptitle)] = {
+                    str(k).strip().lower(): float(v) for k, v in costs.items()
+                }
         self.title_rules: list[tuple[list[str], float]] = []
         for rule in (sections.get("title_rules") or []):
             kws = [str(k).strip().lower() for k in (rule.get("keywords") or [])]
@@ -88,6 +110,23 @@ class _CogsPeriod:
                 return cost
         return None
 
+    def match_product_cost(self, title: Optional[str],
+                           variant_title: Optional[str]) -> Optional[float]:
+        """Costo dal layer 'product_costs' (match esatto sul titolo normalizzato). Il prezzo
+        dipende dalla variante: si controlla variant_title (case-insensitive) in quest'ordine
+        'white' -> 'silver' -> 'gold' e si usa la PRIMA chiave presente SIA nella variante SIA
+        nell'entry; altrimenti 'default'. None se il titolo non è elencato."""
+        if not title:
+            return None
+        entry = self.product_costs.get(_norm_product_title(title))
+        if not entry:
+            return None
+        v = (variant_title or "").lower()
+        for key in ("white", "silver", "gold"):
+            if key in v and key in entry:
+                return entry[key]
+        return entry.get("default")
+
     def match_title_rules(self, handle: Optional[str], title: Optional[str]) -> Optional[float]:
         tokens = self._tokens(handle, title)
         for kws, cost in self.title_rules:
@@ -113,15 +152,22 @@ class CogsResolver:
         )
 
         # ---- COGS DATATO: periodo base (top-level) + overlay con effective_from ----
+        # CHAINED MERGE: gli overlay si ordinano per effective_from e OGNI overlay si fonde sul
+        # risultato del PRECEDENTE (non solo sulla base). Così un overlay di dicembre eredita i
+        # costi di novembre invece di perderli (elenca solo ciò che cambia rispetto a novembre).
         self._base_period = _CogsPeriod(self._raw, self.default_cogs)
         self._cogs_periods: list[tuple[str, _CogsPeriod]] = []
-        for entry in (self._raw.get("cogs_schedule") or []):
+        entries = sorted(
+            (self._raw.get("cogs_schedule") or []),
+            key=lambda e: _to_date_str(e.get("effective_from")) or "",
+        )
+        acc = self._raw
+        for entry in entries:
             eff = _to_date_str(entry.get("effective_from"))
             if not eff:
                 continue
-            merged = self._merge_sections(self._raw, entry)
-            self._cogs_periods.append((eff, _CogsPeriod(merged, self.default_cogs)))
-        self._cogs_periods.sort(key=lambda t: t[0])
+            acc = self._merge_sections(acc, entry)      # fonde sul PRECEDENTE (non sulla base)
+            self._cogs_periods.append((eff, _CogsPeriod(acc, self.default_cogs)))
 
         # Set di handle per famiglie note (classificazione unità prodotto): dalla BASE,
         # indipendenti dalla data (i prezzi cambiano, l'appartenenza alla famiglia no).
@@ -143,10 +189,12 @@ class CogsResolver:
     @staticmethod
     def _merge_sections(base: dict, overlay: dict) -> dict:
         """Fonde un overlay dated sulla base: dict-merge per exact_titles/custom_products/
-        classic_rings/bracelets (overlay vince); title_rules e default_cogs sostituiti se
-        presenti nell'overlay. Il resto (collection_cogs ecc.) resta della base."""
+        classic_rings/bracelets/product_costs (le chiavi dell'overlay vincono); title_rules,
+        variant_rules e default_cogs sostituiti se presenti nell'overlay. Il resto
+        (collection_cogs ecc.) resta della base."""
         out = dict(base)
-        for sec in ("exact_titles", "custom_products", "classic_rings", "bracelets"):
+        for sec in ("exact_titles", "custom_products", "classic_rings", "bracelets",
+                    "product_costs"):
             merged = dict(base.get(sec) or {})
             merged.update(overlay.get(sec) or {})
             out[sec] = merged
@@ -182,6 +230,7 @@ class CogsResolver:
 
         Priorità (nel periodo in vigore alla data dell'ordine):
           0. VARIANTE (variant_rules: es. signet con variant_title "Diamonds") — vince su tutto
+          0b. PRODUCT-COST (product_costs: titolo esatto + variante white/silver/gold/default)
           1. TITOLO ESATTO (exact_titles)  2. handle esatto  3. titolo slugificato
           4. title_rules (famiglia)        5. default_cogs ($3)
         Costo 0 => default_cogs. Senza `order_date` usa i valori BASE (pre-primo-overlay).
@@ -191,6 +240,10 @@ class CogsResolver:
         c = period.match_variant_rules(handle, title, variant_title)
         if c is not None and c != 0:
             return float(c), "variant"
+
+        c = period.match_product_cost(title, variant_title)
+        if c is not None and c != 0:
+            return float(c), "product-cost"
 
         if title:
             c = period.exact_titles.get(_norm_title(title))
